@@ -227,7 +227,7 @@ struct ContentView: View {
                         
                         // Weekly Mileage Chart
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("Weekly Running Distance")
+                            Text("Weekly Distance")
                                 .font(.title2)
                                 .bold()
                             
@@ -512,7 +512,7 @@ struct WeeklyCalendarView: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Daily Running Log")
+            Text("Daily Log")
                 .font(.title2)
                 .bold()
             
