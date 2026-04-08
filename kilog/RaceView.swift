@@ -1,0 +1,123 @@
+//
+//  RaceView.swift
+//  kilog
+//
+
+import SwiftUI
+
+struct RaceView: View {
+    @ObservedObject var raceManager: RaceManager
+    @State private var showingAddRace = false
+    
+    private func countdownText(for race: Race) -> String {
+        let days = raceManager.daysUntil(race)
+        if days == 0 {
+            return "Race Day!"
+        } else if days == 1 {
+            return "1 day"
+        } else if days <= 14 {
+            return "\(days) days"
+        } else {
+            let weeks = days / 7
+            if weeks <= 16 {
+                return weeks == 1 ? "1 week" : "\(weeks) weeks"
+            }
+            else {
+                let months = days / 30
+                if months == 1 {
+                    return "1 month"
+                } else {
+                    return "\(months) months"
+                }
+            }
+        }
+    }
+    
+    var body: some View {
+        NavigationStack {
+            Group {
+                if raceManager.races.isEmpty {
+                    ContentUnavailableView(
+                        "No Races",
+                        systemImage: "flag.fill",
+                        description: Text("Add an upcoming race to track your countdown.")
+                    )
+                } else {
+                    List {
+                        ForEach(raceManager.races) { race in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(race.name)
+                                        .font(.body)
+                                    Text(race.date, style: .date)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                
+                                Spacer()
+                                
+                                Text(countdownText(for: race))
+                                    .font(.subheadline)
+                                    .foregroundStyle(.blue)
+                            }
+                        }
+                        .onDelete { indexSet in
+                            for index in indexSet {
+                                raceManager.removeRace(raceManager.races[index])
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Races")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showingAddRace = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .disabled(raceManager.races.count >= RaceManager.maxRaces)
+                }
+            }
+            .sheet(isPresented: $showingAddRace) {
+                AddRaceView(raceManager: raceManager, isPresented: $showingAddRace)
+            }
+        }
+    }
+}
+
+struct AddRaceView: View {
+    @ObservedObject var raceManager: RaceManager
+    @Binding var isPresented: Bool
+    @State private var raceName = ""
+    @State private var raceDate = Date()
+    
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Race Name", text: $raceName)
+                
+                DatePicker("Date", selection: $raceDate, in: Date()..., displayedComponents: .date)
+            }
+            .navigationTitle("Add Race")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        isPresented = false
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") {
+                        let name = raceName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        raceManager.addRace(name: name.isEmpty ? "Race" : name, date: raceDate)
+                        isPresented = false
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}

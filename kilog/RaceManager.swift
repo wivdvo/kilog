@@ -1,0 +1,95 @@
+//
+//  RaceManager.swift
+//  kilog
+//
+
+import Foundation
+import Combine
+
+struct Race: Identifiable, Codable {
+    let id: UUID
+    var name: String
+    var date: Date
+    
+    init(id: UUID = UUID(), name: String, date: Date) {
+        self.id = id
+        self.name = name
+        self.date = date
+    }
+}
+
+@MainActor
+class RaceManager: ObservableObject {
+    @Published private(set) var races: [Race] = []
+    
+    private let userDefaultsKey = "races_v1"
+    static let maxRaces = 50
+    
+    init() {
+        loadFromUserDefaults()
+        cleanupPastRaces()
+    }
+    
+    var soonestUpcomingRace: Race? {
+        let today = Calendar.current.startOfDay(for: Date())
+        return races
+            .filter { Calendar.current.startOfDay(for: $0.date) >= today }
+            .sorted { $0.date < $1.date }
+            .first
+    }
+    
+    func addRace(name: String, date: Date) {
+        guard races.count < Self.maxRaces else { return }
+        let race = Race(name: name, date: date)
+        races.append(race)
+        races.sort { $0.date < $1.date }
+        saveToUserDefaults()
+    }
+    
+    func removeRace(_ race: Race) {
+        races.removeAll { $0.id == race.id }
+        saveToUserDefaults()
+    }
+    
+    func daysUntil(_ race: Race) -> Int {
+        let calendar = Calendar.current
+        let startOfToday = calendar.startOfDay(for: Date())
+        let startOfRaceDay = calendar.startOfDay(for: race.date)
+        let components = calendar.dateComponents([.day], from: startOfToday, to: startOfRaceDay)
+        return components.day ?? 0
+    }
+    
+    func cleanupPastRaces() {
+        let today = Calendar.current.startOfDay(for: Date())
+        let before = races.count
+        races.removeAll { Calendar.current.startOfDay(for: $0.date) < today }
+        if races.count != before {
+            saveToUserDefaults()
+        }
+    }
+    
+    private func saveToUserDefaults() {
+        if let data = try? JSONEncoder().encode(races) {
+            UserDefaults.standard.set(data, forKey: userDefaultsKey)
+        }
+    }
+    
+    private func loadFromUserDefaults() {
+        if let data = UserDefaults.standard.data(forKey: userDefaultsKey),
+           let decoded = try? JSONDecoder().decode([Race].self, from: data) {
+            races = decoded
+            return
+        }
+        
+        // Migrate from old single race date
+        if let oldRaceDate = UserDefaults.standard.object(forKey: "raceDate") as? Date {
+            let calendar = Calendar.current
+            let startOfToday = calendar.startOfDay(for: Date())
+            if calendar.startOfDay(for: oldRaceDate) >= startOfToday {
+                races = [Race(name: "Race", date: oldRaceDate)]
+                saveToUserDefaults()
+            }
+            UserDefaults.standard.removeObject(forKey: "raceDate")
+        }
+    }
+}

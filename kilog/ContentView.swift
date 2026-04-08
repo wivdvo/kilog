@@ -13,14 +13,16 @@ import Combine
 // MARK: - Day Type Enum
 enum DayType: String, CaseIterable {
     case normal
-    case workout
     case long
+    case workout
+    case hike
     
     var color: Color {
         switch self {
         case .normal: return .green
         case .workout: return .red
-        case .long: return .blue
+        case .long: return .mint
+        case .hike: return .orange
         }
     }
     
@@ -29,6 +31,7 @@ enum DayType: String, CaseIterable {
         case .normal: return "Normal Run"
         case .workout: return "Workout"
         case .long: return "Long Run"
+        case .hike: return "Hike"
         }
     }
 }
@@ -78,14 +81,8 @@ class DayTypeManager: ObservableObject {
 @MainActor
 class WeeklyGoalManager: ObservableObject {
     @Published private(set) var weeklyGoals: [String: Double] = [:]
-    @Published var raceDate: Date? {
-        didSet {
-            saveToUserDefaults()
-        }
-    }
     
     private let userDefaultsKey = "weeklyGoals"
-    private let raceDateKey = "raceDate"
     
     init() {
         loadFromUserDefaults()
@@ -106,15 +103,6 @@ class WeeklyGoalManager: ObservableObject {
         return weeklyGoals[key]
     }
     
-    func daysUntilRace() -> Int? {
-        guard let raceDate = raceDate else { return nil }
-        let calendar = Calendar.current
-        let startOfToday = calendar.startOfDay(for: Date())
-        let startOfRaceDay = calendar.startOfDay(for: raceDate)
-        let components = calendar.dateComponents([.day], from: startOfToday, to: startOfRaceDay)
-        return components.day
-    }
-    
     private func weekKey(for date: Date) -> String {
         var calendar = Calendar.current
         calendar.firstWeekday = 2 // Monday
@@ -130,11 +118,6 @@ class WeeklyGoalManager: ObservableObject {
     
     private func saveToUserDefaults() {
         UserDefaults.standard.set(weeklyGoals, forKey: userDefaultsKey)
-        if let raceDate = raceDate {
-            UserDefaults.standard.set(raceDate, forKey: raceDateKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: raceDateKey)
-        }
     }
     
     private func loadFromUserDefaults() {
@@ -142,14 +125,16 @@ class WeeklyGoalManager: ObservableObject {
             return
         }
         weeklyGoals = dict
-        raceDate = UserDefaults.standard.object(forKey: raceDateKey) as? Date
     }
 }
 
-struct ContentView: View {
-    @StateObject private var healthKitManager = HealthKitManager()
-    @StateObject private var dayTypeManager = DayTypeManager()
-    @StateObject private var weeklyGoalManager = WeeklyGoalManager()
+struct HomeView: View {
+    @ObservedObject var healthKitManager: HealthKitManager
+    @ObservedObject var dayTypeManager: DayTypeManager
+    @ObservedObject var weeklyGoalManager: WeeklyGoalManager
+    @ObservedObject var settingsManager: SettingsManager
+    @ObservedObject var raceManager: RaceManager
+    @Binding var selectedTab: Int
     @State private var selectedDate: Date?
     @State private var previousSelectedWeekId: UUID?
     @AppStorage("hasClosedGoalBanner") private var hasClosedGoalBanner = false
@@ -201,11 +186,7 @@ struct ContentView: View {
             return "\(days) days"
         } else {
             let weeks = days / 7
-            if weeks == 1 {
-                return "1 week"
-            } else {
-                return "\(weeks) weeks"
-            }
+            return weeks == 1 ? "1 week" : "\(weeks) weeks"
         }
     }
     
@@ -219,9 +200,8 @@ struct ContentView: View {
                             GoalBannerView(
                                 hasClosedGoalBanner: $hasClosedGoalBanner,
                                 lastCheckedWeek: $lastCheckedWeek,
-                                currentWeekKey: currentWeekKey,
-                                weeklyMileage: healthKitManager.weeklyMileage,
-                                goalManager: weeklyGoalManager
+                                selectedTab: $selectedTab,
+                                currentWeekKey: currentWeekKey
                             )
                         }
                         
@@ -245,7 +225,7 @@ struct ContentView: View {
                                                 x: .value("Week", week.weekStartDate),
                                                 y: .value("Goal", goal)
                                             )
-                                            .foregroundStyle(.gray.opacity(0.5))
+                                            .foregroundStyle(settingsManager.goalDotColor)
 //                                            .symbolSize(40)
                                             .symbol(.diamond)
                                         }
@@ -254,21 +234,21 @@ struct ContentView: View {
                                             x: .value("Week", week.weekStartDate),
                                             y: .value("Distance", week.distanceInKm)
                                         )
-                                        .foregroundStyle(.black)
+                                        .foregroundStyle(settingsManager.chartLineColor)
                                         
                                         // Add point marks for better interaction
                                         PointMark(
                                             x: .value("Week", week.weekStartDate),
                                             y: .value("Distance", week.distanceInKm)
                                         )
-                                        .foregroundStyle(.black)
+                                        .foregroundStyle(settingsManager.chartLineColor)
                                         .symbolSize(selectedWeek?.id == week.id ? 100 : 50)
                                     }
                                     
                                     // Selection indicator
                                     if let selectedWeek = selectedWeek {
                                         RuleMark(x: .value("Selected", selectedWeek.weekStartDate))
-                                            .foregroundStyle(.black.opacity(0.3))
+                                            .foregroundStyle(settingsManager.chartLineColor.opacity(0.3))
                                             .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 5]))
                                     }
                                 }
@@ -312,7 +292,7 @@ struct ContentView: View {
                                             Text(String(format: "%.1f km", selectedWeek.distanceInKm))
                                                 .font(.title3)
                                                 .fontWeight(.semibold)
-                                                .foregroundStyle(.black)
+                                                .foregroundStyle(.primary)
                                             
                                             if let goal = weekGoal {
                                                 HStack(spacing: 4) {
@@ -331,7 +311,7 @@ struct ContentView: View {
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding()
-                                    .background(Color(.secondarySystemBackground))
+                                    .background(Color(white: 0.22))
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
                                     .animation(.smooth(duration: 0.25), value: selectedWeek.id)
                                 }
@@ -340,16 +320,14 @@ struct ContentView: View {
                             }
                         }
                         .padding()
-                        .background(Color(.systemBackground))
+                        .background(Color(white: 0.18))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .shadow(radius: 2)
                         
                         // Weekly Calendar View
-                        WeeklyCalendarView(dailyMileage: healthKitManager.dailyMileage, dayTypeManager: dayTypeManager)
+                        WeeklyCalendarView(dailyMileage: healthKitManager.dailyMileage, dayTypeManager: dayTypeManager, settingsManager: settingsManager)
                             .padding()
-                            .background(Color(.systemBackground))
+                            .background(Color(white: 0.18))
                             .clipShape(RoundedRectangle(cornerRadius: 12))
-                            .shadow(radius: 2)
                         
                     } else {
                         // Authorization prompt
@@ -385,31 +363,24 @@ struct ContentView: View {
                 }
                 .padding()
             }
+            .background(Color(white: 0.12))
             .navigationTitle("kilog")
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    HStack {
-                        Text("kilog")
-                            .font(.headline)
-                        
-                        Spacer()
-                        
-                        if let days = weeklyGoalManager.daysUntilRace() {
-                            Text(raceCountdownText(days: days))
+                    if let race = raceManager.soonestUpcomingRace {
+                        HStack {
+                            Text("kilog")
+                                .font(.headline)
+                            
+                            Spacer()
+                            
+                            Text(raceCountdownText(days: raceManager.daysUntil(race)))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
-                    }
-                }
-                
-                ToolbarItem(placement: .primaryAction) {
-                    NavigationLink {
-                        WeeklyGoalsView(
-                            weeklyMileage: healthKitManager.weeklyMileage,
-                            goalManager: weeklyGoalManager
-                        )
-                    } label: {
-                        Label("Weekly Goals", systemImage: "target")
+                    } else {
+                        Text("kilog")
+                            .font(.headline)
                     }
                 }
             }
@@ -428,9 +399,8 @@ struct ContentView: View {
 struct GoalBannerView: View {
     @Binding var hasClosedGoalBanner: Bool
     @Binding var lastCheckedWeek: String
+    @Binding var selectedTab: Int
     let currentWeekKey: String
-    let weeklyMileage: [WeeklyMileage]
-    @ObservedObject var goalManager: WeeklyGoalManager
     
     var body: some View {
         HStack(spacing: 12) {
@@ -445,11 +415,8 @@ struct GoalBannerView: View {
             
             Spacer()
             
-            NavigationLink {
-                WeeklyGoalsView(
-                    weeklyMileage: weeklyMileage,
-                    goalManager: goalManager
-                )
+            Button {
+                selectedTab = 1
             } label: {
                 Text("Set Goal")
                     .font(.subheadline)
@@ -506,6 +473,7 @@ struct StatCard: View {
 struct WeeklyCalendarView: View {
     let dailyMileage: [DailyMileage]
     @ObservedObject var dayTypeManager: DayTypeManager
+    @ObservedObject var settingsManager: SettingsManager
     
     private let daysOfWeek = ["M", "T", "W", "T", "F", "S", "S"]
     private let numberOfWeeks = 16
@@ -540,7 +508,7 @@ struct WeeklyCalendarView: View {
                     
                     // Data rows (one per week)
                     ForEach(0..<numberOfWeeks, id: \.self) { weekOffset in
-                        WeekRow(dailyMileage: dailyMileage, weekOffset: weekOffset, dayTypeManager: dayTypeManager)
+                        WeekRow(dailyMileage: dailyMileage, weekOffset: weekOffset, dayTypeManager: dayTypeManager, settingsManager: settingsManager)
                     }
                 }
             }
@@ -553,6 +521,7 @@ struct WeekRow: View {
     let dailyMileage: [DailyMileage]
     let weekOffset: Int
     @ObservedObject var dayTypeManager: DayTypeManager
+    @ObservedObject var settingsManager: SettingsManager
     
     private var calendar: Calendar {
         var cal = Calendar.current
@@ -592,7 +561,7 @@ struct WeekRow: View {
             HStack(spacing: 4) {
                 ForEach(0..<7, id: \.self) { dayIndex in
                     if let dayData = weekData.first(where: { $0.dayOfWeek == dayIndex }) {
-                        DayCell(distance: dayData.distanceInKm, date: dayData.date, dayTypeManager: dayTypeManager)
+                        DayCell(distance: dayData.distanceInKm, date: dayData.date, dayTypeManager: dayTypeManager, settingsManager: settingsManager)
                             .frame(maxWidth: .infinity)
                     } else {
                         // Empty cell for days without data
@@ -613,6 +582,7 @@ struct DayCell: View {
     let distance: Double
     let date: Date
     @ObservedObject var dayTypeManager: DayTypeManager
+    @ObservedObject var settingsManager: SettingsManager
     
     private var isToday: Bool {
         Calendar.current.isDateInToday(date)
@@ -653,19 +623,29 @@ struct DayCell: View {
                 ZStack {
                     // Background shape
                     Group {
-                        switch dayType {
-                        case .normal:
+                        if settingsManager.useUniformShapes {
                             Circle()
-                                .fill(dayType.color)
+                                .fill(settingsManager.color(for: dayType))
                                 .frame(width: shapeSize, height: shapeSize)
-                        case .workout:
-                            Hexagon()
-                                .fill(dayType.color)
-                                .frame(width: shapeSize, height: shapeSize)
-                        case .long:
-                            RoundedRectangle(cornerRadius: 4)
-                                .fill(dayType.color)
-                                .frame(width: shapeSize, height: shapeSize)
+                        } else {
+                            switch dayType {
+                            case .normal:
+                                Circle()
+                                    .fill(settingsManager.color(for: dayType))
+                                    .frame(width: shapeSize, height: shapeSize)
+                            case .workout:
+                                Hexagon()
+                                    .fill(settingsManager.color(for: dayType))
+                                    .frame(width: shapeSize, height: shapeSize)
+                            case .long:
+                                Circle()
+                                    .fill(settingsManager.color(for: dayType))
+                                    .frame(width: shapeSize, height: shapeSize)
+                            case .hike:
+                                Triangle()
+                                    .fill(settingsManager.color(for: dayType))
+                                    .frame(width: shapeSize, height: shapeSize)
+                            }
                         }
                     }
                     
@@ -710,7 +690,9 @@ struct DayCell: View {
         case .workout:
             return "hexagon.fill"
         case .long:
-            return "square.fill"
+            return "circle.fill"
+        case .hike:
+            return "triangle.fill"
         }
     }
 }
@@ -746,13 +728,25 @@ struct Hexagon: Shape {
     }
 }
 
+// Triangle shape for hike days
+struct Triangle: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
 // MARK: - Weekly Goals View
 struct WeeklyGoalsView: View {
     let weeklyMileage: [WeeklyMileage]
     @ObservedObject var goalManager: WeeklyGoalManager
+    var showDoneButton: Bool = false
     
     @State private var editingGoals: [String: String] = [:]
-    @State private var showingRaceDatePicker = false
     @State private var allWeeksForGoalSetting: [WeeklyMileage] = []
     @FocusState private var focusedField: String?
     @Environment(\.dismiss) private var dismiss
@@ -791,44 +785,6 @@ struct WeeklyGoalsView: View {
     
     var body: some View {
         List {
-            // Race Date Section
-            Section {
-                if let raceDate = goalManager.raceDate {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Race Date")
-                                .font(.body)
-                            Text(raceDate, style: .date)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if let days = goalManager.daysUntilRace() {
-                                Text(days == 0 ? "Today!" : days == 1 ? "Tomorrow" : "\(days) days to go")
-                                    .font(.caption)
-                                    .foregroundStyle(.blue)
-                            }
-                        }
-                        
-                        Spacer()
-                        
-                        Button(role: .destructive) {
-                            goalManager.raceDate = nil
-                        } label: {
-                            Image(systemName: "trash")
-                                .foregroundStyle(.red)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                } else {
-                    Button {
-                        showingRaceDatePicker = true
-                    } label: {
-                        Label("Add Race Date", systemImage: "flag.fill")
-                    }
-                }
-            } header: {
-                Text("Upcoming Race")
-            }
-            
             Section {
                 Text("Set weekly distance goals for each week. Goals will appear as gray diamonds on your mileage chart.")
                     .font(.subheadline)
@@ -857,16 +813,15 @@ struct WeeklyGoalsView: View {
         .navigationTitle("Weekly Goals")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Done") {
-                    focusedField = nil // Dismiss keyboard
-                    saveAllPendingEdits()
-                    dismiss()
+            if showDoneButton {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        focusedField = nil // Dismiss keyboard
+                        saveAllPendingEdits()
+                        dismiss()
+                    }
                 }
             }
-        }
-        .sheet(isPresented: $showingRaceDatePicker) {
-            RaceDatePickerView(goalManager: goalManager, isPresented: $showingRaceDatePicker)
         }
         .onAppear {
             setupWeeks()
@@ -894,45 +849,6 @@ struct WeeklyGoalsView: View {
         }
         
         allWeeksForGoalSetting = weeks
-    }
-}
-
-// MARK: - Race Date Picker View
-struct RaceDatePickerView: View {
-    @ObservedObject var goalManager: WeeklyGoalManager
-    @Binding var isPresented: Bool
-    @State private var selectedDate = Date()
-    
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 20) {
-//                Text("Select your race date")
-//                    .font(.headline)
-//                    .padding(.top)
-                
-                DatePicker("Race Date", selection: $selectedDate, in: Date()..., displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                    .padding()
-                
-                Spacer()
-            }
-            .navigationTitle("Race Date")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        isPresented = false
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        goalManager.raceDate = selectedDate
-                        isPresented = false
-                    }
-                }
-            }
-        }
-        .presentationDetents([.medium])
     }
 }
 
@@ -1039,6 +955,13 @@ struct WeekGoalRow: View {
 }
 
 #Preview {
-    ContentView()
+    MainTabView(
+        healthKitManager: HealthKitManager(),
+        dayTypeManager: DayTypeManager(),
+        weeklyGoalManager: WeeklyGoalManager(),
+        settingsManager: SettingsManager(),
+        raceManager: RaceManager()
+    )
+    .preferredColorScheme(.dark)
 }
 

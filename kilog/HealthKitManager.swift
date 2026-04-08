@@ -16,6 +16,7 @@ class HealthKitManager: ObservableObject {
     @Published var dailyMileage: [DailyMileage] = []
     @Published var isAuthorized = false
     @Published var authorizationError: Error?
+    var includeHiking: Bool = true
     
     // Request authorization to access HealthKit data
     func requestAuthorization() async {
@@ -34,6 +35,12 @@ class HealthKitManager: ObservableObject {
         } catch {
             authorizationError = error
         }
+    }
+    
+    // Re-fetch all data (e.g. when hiking toggle changes)
+    func refreshData() async {
+        await fetchWeeklyMileage()
+        await fetchDailyMileage()
     }
     
     // Fetch weekly running mileage for the past 16 weeks
@@ -127,11 +134,20 @@ class HealthKitManager: ObservableObject {
         // Predicate for running workouts (includes outdoor, treadmill, and trail)
         let runningPredicate = HKQuery.predicateForWorkouts(with: .running)
         
+        // Optionally include hiking workouts
+        let workoutTypePredicate: NSPredicate
+        if includeHiking {
+            let hikingPredicate = HKQuery.predicateForWorkouts(with: .hiking)
+            workoutTypePredicate = NSCompoundPredicate(orPredicateWithSubpredicates: [runningPredicate, hikingPredicate])
+        } else {
+            workoutTypePredicate = runningPredicate
+        }
+        
         // Predicate for date range - no options means workouts that overlap with the range
         let datePredicate = HKQuery.predicateForSamples(withStart: startDate, end: endDate, options: [])
         
         // Combine predicates with AND
-        let compound = NSCompoundPredicate(andPredicateWithSubpredicates: [runningPredicate, datePredicate])
+        let compound = NSCompoundPredicate(andPredicateWithSubpredicates: [workoutTypePredicate, datePredicate])
         
         return await withCheckedContinuation { continuation in
             let query = HKSampleQuery(
