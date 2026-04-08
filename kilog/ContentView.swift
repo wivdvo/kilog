@@ -74,9 +74,61 @@ class DayTypeManager: ObservableObject {
     }
 }
 
+// MARK: - Weekly Goal Manager
+@MainActor
+class WeeklyGoalManager: ObservableObject {
+    @Published private(set) var weeklyGoals: [String: Double] = [:]
+    
+    private let userDefaultsKey = "weeklyGoals"
+    
+    init() {
+        loadFromUserDefaults()
+    }
+    
+    func setGoal(for date: Date, goal: Double?) {
+        let key = weekKey(for: date)
+        if let goal = goal, goal > 0 {
+            weeklyGoals[key] = goal
+        } else {
+            weeklyGoals.removeValue(forKey: key)
+        }
+        saveToUserDefaults()
+    }
+    
+    func getGoal(for date: Date) -> Double? {
+        let key = weekKey(for: date)
+        return weeklyGoals[key]
+    }
+    
+    private func weekKey(for date: Date) -> String {
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2 // Monday
+        
+        guard let weekStart = calendar.dateInterval(of: .weekOfYear, for: date)?.start else {
+            return ""
+        }
+        
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: weekStart)
+    }
+    
+    private func saveToUserDefaults() {
+        UserDefaults.standard.set(weeklyGoals, forKey: userDefaultsKey)
+    }
+    
+    private func loadFromUserDefaults() {
+        guard let dict = UserDefaults.standard.dictionary(forKey: userDefaultsKey) as? [String: Double] else {
+            return
+        }
+        weeklyGoals = dict
+    }
+}
+
 struct ContentView: View {
     @StateObject private var healthKitManager = HealthKitManager()
     @StateObject private var dayTypeManager = DayTypeManager()
+    @StateObject private var weeklyGoalManager = WeeklyGoalManager()
     @State private var selectedDate: Date?
     
     private var selectedWeek: WeeklyMileage? {
@@ -93,7 +145,7 @@ struct ContentView: View {
                     if healthKitManager.isAuthorized {
                         // Weekly Mileage Chart
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("Weekly Running Mileage")
+                            Text("Weekly Running Distance")
                                 .font(.title2)
                                 .bold()
                             
@@ -105,19 +157,28 @@ struct ContentView: View {
                             } else {
                                 Chart {
                                     ForEach(healthKitManager.weeklyMileage) { week in
+                                        // Add goal markers first (behind the line)
+                                        if let goal = weeklyGoalManager.getGoal(for: week.weekStartDate) {
+                                            PointMark(
+                                                x: .value("Week", week.weekStartDate),
+                                                y: .value("Goal", goal)
+                                            )
+                                            .foregroundStyle(.gray.opacity(0.4))
+                                            .symbolSize(40)
+                                            .symbol(.diamond)
+                                        }
+                                        
                                         LineMark(
                                             x: .value("Week", week.weekStartDate),
                                             y: .value("Distance", week.distanceInKm)
                                         )
                                         .foregroundStyle(.blue)
-                                        .interpolationMethod(.catmullRom)
                                         
                                         AreaMark(
                                             x: .value("Week", week.weekStartDate),
                                             y: .value("Distance", week.distanceInKm)
                                         )
                                         .foregroundStyle(.blue.opacity(0.2))
-                                        .interpolationMethod(.catmullRom)
                                         
                                         // Add point marks for better interaction
                                         PointMark(
@@ -152,7 +213,7 @@ struct ContentView: View {
                                     }
                                 }
                                 .chartYScale(domain: .automatic(includesZero: true))
-                                .frame(height: 200)
+                                .frame(height: 150)
                                 
                                 // Show selection info below the chart instead of as annotation
                                 if let selectedWeek = selectedWeek {
@@ -233,6 +294,18 @@ struct ContentView: View {
                 .padding()
             }
             .navigationTitle("kilog")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    NavigationLink {
+                        WeeklyGoalsView(
+                            weeklyMileage: healthKitManager.weeklyMileage,
+                            goalManager: weeklyGoalManager
+                        )
+                    } label: {
+                        Label("Weekly Goals", systemImage: "target")
+                    }
+                }
+            }
             .task {
                 // Only request if available to prevent crashes
                 if HKHealthStore.isHealthDataAvailable() {
@@ -384,13 +457,13 @@ struct DayCell: View {
         dayTypeManager.getDayType(for: date)
     }
     
-    // Calculate the size based on distance (scales from 24 to 40 points to fit text)
+    // Calculate the size based on distance (scales from 26 to 46 points to fit text)
     private var shapeSize: CGFloat {
         if distance == 0 || isFuture {
             return 0
         }
-        let minSize: CGFloat = 24
-        let maxSize: CGFloat = 40
+        let minSize: CGFloat = 26
+        let maxSize: CGFloat = 46
         let normalizedDistance = min(distance / 20.0, 1.0) // Cap at 20km for max size
         return minSize + (maxSize - minSize) * normalizedDistance
     }
@@ -504,6 +577,170 @@ struct Hexagon: Shape {
     }
 }
 
+// MARK: - Weekly Goals View
+struct WeeklyGoalsView: View {
+    let weeklyMileage: [WeeklyMileage]
+    @ObservedObject var goalManager: WeeklyGoalManager
+    
+    @State private var editingGoals: [String: String] = [:]
+    @FocusState private var focusedField: String?
+    @Environment(\.dismiss) private var dismiss
+    
+    private var calendar: Calendar {
+        var cal = Calendar.current
+        cal.firstWeekday = 2 // Monday
+        return cal
+    }
+    
+    private func weekKey(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+    
+    // Save all pending edits
+    private func saveAllPendingEdits() {
+        for (weekKey, text) in editingGoals {
+            // Find the week by matching the key
+            if let week = weeklyMileage.first(where: { 
+                let formatter = DateFormatter()
+                formatter.dateFormat = "yyyy-MM-dd"
+                return formatter.string(from: $0.weekStartDate) == weekKey
+            }) {
+                if text.isEmpty {
+                    goalManager.setGoal(for: week.weekStartDate, goal: nil)
+                } else if let goalValue = Double(text), goalValue > 0 {
+                    goalManager.setGoal(for: week.weekStartDate, goal: goalValue)
+                }
+            }
+        }
+        editingGoals.removeAll()
+    }
+    
+    var body: some View {
+        List {
+            Section {
+                Text("Set weekly distance goals for each week. Goals will appear as gray diamonds on your mileage chart.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            
+            Section {
+                ForEach(weeklyMileage.reversed()) { week in
+                    WeekGoalRow(
+                        week: week,
+                        goalManager: goalManager,
+                        editingGoals: $editingGoals,
+                        focusedField: $focusedField
+                    )
+                }
+            } header: {
+                HStack {
+                    Text("Week")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Goal (km)")
+                        .frame(width: 100, alignment: .trailing)
+                }
+            }
+        }
+        .navigationTitle("Weekly Goals")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") {
+                    focusedField = nil // Dismiss keyboard
+                    saveAllPendingEdits()
+                    dismiss()
+                }
+            }
+        }
+    }
+}
+
+// Individual row for setting a week's goal
+struct WeekGoalRow: View {
+    let week: WeeklyMileage
+    @ObservedObject var goalManager: WeeklyGoalManager
+    @Binding var editingGoals: [String: String]
+    var focusedField: FocusState<String?>.Binding
+    
+    private var calendar: Calendar {
+        var cal = Calendar.current
+        cal.firstWeekday = 2 // Monday
+        return cal
+    }
+    
+    private var weekKey: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: week.weekStartDate)
+    }
+    
+    private var currentGoal: Double? {
+        goalManager.getGoal(for: week.weekStartDate)
+    }
+    
+    private var goalText: Binding<String> {
+        Binding(
+            get: {
+                if let editing = editingGoals[weekKey] {
+                    return editing
+                }
+                if let goal = currentGoal {
+                    return String(format: "%.1f", goal)
+                }
+                return ""
+            },
+            set: { newValue in
+                editingGoals[weekKey] = newValue
+            }
+        )
+    }
+    
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(week.weekRangeLabel)
+                    .font(.body)
+                
+                Text(String(format: "Actual: %.1f km", week.distanceInKm))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            
+            TextField("Goal", text: goalText)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 100)
+                .focused(focusedField, equals: weekKey)
+                .onChange(of: focusedField.wrappedValue) { oldValue, newValue in
+                    // When focus leaves this field, save the goal
+                    if oldValue == weekKey && newValue != weekKey {
+                        saveGoal()
+                    }
+                }
+                .onSubmit {
+                    saveGoal()
+                }
+        }
+    }
+    
+    private func saveGoal() {
+        guard let text = editingGoals[weekKey] else { return }
+        
+        if text.isEmpty {
+            goalManager.setGoal(for: week.weekStartDate, goal: nil)
+        } else if let goalValue = Double(text), goalValue > 0 {
+            goalManager.setGoal(for: week.weekStartDate, goal: goalValue)
+        }
+        
+        editingGoals.removeValue(forKey: weekKey)
+    }
+}
+
 #Preview {
     ContentView()
 }
+
