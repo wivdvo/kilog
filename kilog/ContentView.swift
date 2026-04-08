@@ -71,13 +71,8 @@ struct ContentView: View {
                                 }
                                 .chartXSelection(value: $selectedDate)
                                 .chartXAxis {
-                                    AxisMarks(values: .stride(by: .weekOfYear, count: 2)) { value in
-                                        if let date = value.as(Date.self) {
-                                            AxisValueLabel {
-                                                Text(date, format: .dateTime.month(.abbreviated).day())
-                                            }
-                                            AxisGridLine()
-                                        }
+                                    AxisMarks(values: .stride(by: .weekOfYear, count: 2)) { _ in
+                                        AxisGridLine()
                                     }
                                 }
                                 .chartYAxis {
@@ -95,23 +90,16 @@ struct ContentView: View {
                                 
                                 // Show selection info below the chart instead of as annotation
                                 if let selectedWeek = selectedWeek {
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text("Week of \(selectedWeek.weekLabel)")
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                            Text(String(format: "%.1f km", selectedWeek.distanceInKm))
-                                                .font(.title3)
-                                                .fontWeight(.semibold)
-                                                .foregroundStyle(.blue)
-                                        }
-                                        Spacer()
-                                        Button("Clear") {
-                                            selectedDate = nil
-                                        }
-                                        .font(.caption)
-                                        .foregroundStyle(.blue)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(selectedWeek.weekRangeLabel)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        Text(String(format: "%.1f km", selectedWeek.distanceInKm))
+                                            .font(.title3)
+                                            .fontWeight(.semibold)
+                                            .foregroundStyle(.blue)
                                     }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding()
                                     .background(Color(.secondarySystemBackground))
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -124,10 +112,11 @@ struct ContentView: View {
                                    let maxWeek = healthKitManager.weeklyMileage.max(by: { $0.distanceInKm < $1.distanceInKm }) {
                                     
                                     HStack(spacing: 20) {
-                                        StatCard(title: "Total", value: String(format: "%.1f km", totalDistance))
-                                        StatCard(title: "Average", value: String(format: "%.1f km", avgDistance))
-                                        StatCard(title: "Best Week", value: String(format: "%.1f km", maxWeek.distanceInKm))
+                                        StatCard(title: "Total", value: String(format: "%.1f", totalDistance))
+                                        StatCard(title: "Average", value: String(format: "%.1f", avgDistance))
+                                        StatCard(title: "Best Week", value: String(format: "%.1f", maxWeek.distanceInKm))
                                     }
+                                    .frame(maxWidth: .infinity)
                                 }
                             }
                         }
@@ -194,17 +183,14 @@ struct StatCard: View {
     let value: String
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .center, spacing: 4) {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Text(value)
                 .font(.headline)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(Color(.secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .frame(maxWidth: .infinity)
     }
 }
 

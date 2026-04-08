@@ -51,16 +51,16 @@ class HealthKitManager: ObservableObject {
             // Calculate the start of the week (Monday)
             guard let weekStart = calendar.date(byAdding: .weekOfYear, value: -weekOffset, to: now),
                   let mondayOfWeek = calendar.dateInterval(of: .weekOfYear, for: weekStart)?.start,
-                  let sundayEndOfWeek = calendar.date(byAdding: .day, value: 7, to: mondayOfWeek) else {
+                  let endOfSunday = calendar.date(byAdding: .day, value: 7, to: mondayOfWeek) else {
                 continue
             }
             
-            // Fetch distance for this week
-            let distance = await fetchRunningDistance(from: mondayOfWeek, to: sundayEndOfWeek)
+            // Fetch distance for this week (Monday 00:00 to next Monday 00:00)
+            let distance = await fetchRunningDistance(from: mondayOfWeek, to: endOfSunday)
             
             let weekData = WeeklyMileage(
                 weekStartDate: mondayOfWeek,
-                weekEndDate: sundayEndOfWeek,
+                weekEndDate: endOfSunday,
                 distanceInKm: distance
             )
             weeks.insert(weekData, at: 0) // Insert at beginning to maintain chronological order
@@ -69,7 +69,7 @@ class HealthKitManager: ObservableObject {
         weeklyMileage = weeks
     }
     
-    // Fetch daily running mileage for the past weeks (organized by week)
+    // Fetch daily running mileage for the past 8 weeks
     func fetchDailyMileage() async {
         guard HKHealthStore.isHealthDataAvailable() else { return }
         
@@ -77,38 +77,38 @@ class HealthKitManager: ObservableObject {
         calendar.firstWeekday = 2 // Monday = 2
         
         let now = Date()
-        var dailyData: [DailyMileage] = []
+        var days: [DailyMileage] = []
         
-        // Calculate data for current week and previous weeks
-        let numberOfWeeks = 8 // Show 8 weeks
+        // Calculate 8 weeks = 56 days of data
+        let numberOfWeeks = 8
+        let numberOfDays = numberOfWeeks * 7
         
-        for weekOffset in 0..<numberOfWeeks {
-            // Calculate the start of the week (Monday)
-            guard let weekStart = calendar.date(byAdding: .weekOfYear, value: -weekOffset, to: now),
-                  let mondayOfWeek = calendar.dateInterval(of: .weekOfYear, for: weekStart)?.start else {
+        for dayOffset in 0..<numberOfDays {
+            guard let targetDate = calendar.date(byAdding: .day, value: -dayOffset, to: now),
+                  let startOfDay = calendar.startOfDay(for: targetDate) as Date?,
+                  let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) else {
                 continue
             }
             
-            // Fetch distance for each day of the week (Mon-Sun)
-            for dayOffset in 0..<7 {
-                guard let dayStart = calendar.date(byAdding: .day, value: dayOffset, to: mondayOfWeek),
-                      let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) else {
-                    continue
-                }
-                
-                let distance = await fetchRunningDistance(from: dayStart, to: dayEnd)
-                
-                let dayData = DailyMileage(
-                    date: dayStart,
-                    distanceInKm: distance,
-                    weekOffset: weekOffset
-                )
-                dailyData.append(dayData)
-            }
+            // Fetch distance for this day
+            let distance = await fetchRunningDistance(from: startOfDay, to: endOfDay)
+            
+            // Calculate which week this day belongs to (0 = current week, 1 = last week, etc.)
+            let weekOffset = dayOffset / 7
+            
+            // Calculate day of week (0 = Monday, 6 = Sunday)
+            let dayOfWeek = (calendar.component(.weekday, from: targetDate) + 5) % 7
+            
+            let dayData = DailyMileage(
+                date: startOfDay,
+                distanceInKm: distance,
+                weekOffset: weekOffset,
+                dayOfWeek: dayOfWeek
+            )
+            days.insert(dayData, at: 0) // Insert at beginning to maintain chronological order
         }
         
-        // Sort by date (most recent first)
-        dailyMileage = dailyData.sorted { $0.date > $1.date }
+        dailyMileage = days
     }
     
     // Fetch running distance for a specific date range
@@ -120,8 +120,8 @@ class HealthKitManager: ObservableObject {
         // Predicate for running workouts (includes outdoor, treadmill, and trail)
         let runningPredicate = HKQuery.predicateForWorkouts(with: .running)
         
-        // Predicate for date range - using .strictEndDate to include workouts that start within the range
-        let datePredicate = HKQuery.predicateForSamples(withStart: startDate, end: endDate, options: .strictEndDate)
+        // Predicate for date range - no options means workouts that overlap with the range
+        let datePredicate = HKQuery.predicateForSamples(withStart: startDate, end: endDate, options: [])
         
         // Combine predicates with AND
         let compound = NSCompoundPredicate(andPredicateWithSubpredicates: [runningPredicate, datePredicate])
@@ -168,6 +168,22 @@ struct WeeklyMileage: Identifiable {
         return formatter.string(from: weekStartDate)
     }
     
+    // Week range format (e.g., "Week 15 Mar to 21 Mar")
+    var weekRangeLabel: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "d MMM"
+        
+        let startStr = formatter.string(from: weekStartDate)
+        
+        // Calculate the actual end date (Sunday)
+        guard let actualEndDate = Calendar.current.date(byAdding: .day, value: -1, to: weekEndDate) else {
+            return "Week \(startStr) to \(formatter.string(from: weekEndDate))"
+        }
+        
+        let endStr = formatter.string(from: actualEndDate)
+        return "Week \(startStr) to \(endStr)"
+    }
+    
     // Week number for reference
     var weekNumber: Int {
         Calendar.current.component(.weekOfYear, from: weekStartDate)
@@ -180,20 +196,13 @@ struct DailyMileage: Identifiable {
     let date: Date
     let distanceInKm: Double
     let weekOffset: Int // 0 = current week, 1 = last week, etc.
+    let dayOfWeek: Int  // 0 = Monday, 6 = Sunday
     
-    // Day of week (0 = Monday, 6 = Sunday with firstWeekday = 2)
-    var dayOfWeek: Int {
-        var calendar = Calendar.current
-        calendar.firstWeekday = 2 // Monday = 2
-        let weekday = calendar.component(.weekday, from: date)
-        // Convert to 0-based index where Monday = 0
-        return (weekday + 5) % 7
-    }
-    
-    // Format for display
-    var dayLabel: String {
+    // Format for display (e.g., "Mon, Mar 15")
+    var dateLabel: String {
         let formatter = DateFormatter()
-        formatter.dateFormat = "EEE"
+        formatter.dateFormat = "EEE, MMM d"
         return formatter.string(from: date)
     }
 }
+
