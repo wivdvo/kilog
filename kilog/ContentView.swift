@@ -8,9 +8,75 @@
 import SwiftUI
 import Charts
 import HealthKit
+import Combine
+
+// MARK: - Day Type Enum
+enum DayType: String, CaseIterable {
+    case normal
+    case workout
+    case long
+    
+    var color: Color {
+        switch self {
+        case .normal: return .green
+        case .workout: return .red
+        case .long: return .blue
+        }
+    }
+    
+    var displayName: String {
+        switch self {
+        case .normal: return "Normal Run"
+        case .workout: return "Workout"
+        case .long: return "Long Run"
+        }
+    }
+}
+
+// MARK: - Day Type Manager
+@MainActor
+class DayTypeManager: ObservableObject {
+    @Published private(set) var dayTypes: [String: DayType] = [:]
+    
+    private let userDefaultsKey = "dayTypes"
+    
+    init() {
+        loadFromUserDefaults()
+    }
+    
+    func setDayType(for date: Date, type: DayType) {
+        let key = dateKey(for: date)
+        dayTypes[key] = type
+        saveToUserDefaults()
+    }
+    
+    func getDayType(for date: Date) -> DayType {
+        let key = dateKey(for: date)
+        return dayTypes[key] ?? .normal
+    }
+    
+    private func dateKey(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+    
+    private func saveToUserDefaults() {
+        let dict = dayTypes.mapValues { $0.rawValue }
+        UserDefaults.standard.set(dict, forKey: userDefaultsKey)
+    }
+    
+    private func loadFromUserDefaults() {
+        guard let dict = UserDefaults.standard.dictionary(forKey: userDefaultsKey) as? [String: String] else {
+            return
+        }
+        dayTypes = dict.compactMapValues { DayType(rawValue: $0) }
+    }
+}
 
 struct ContentView: View {
     @StateObject private var healthKitManager = HealthKitManager()
+    @StateObject private var dayTypeManager = DayTypeManager()
     @State private var selectedDate: Date?
     
     private var selectedWeek: WeeklyMileage? {
@@ -126,7 +192,7 @@ struct ContentView: View {
                         .shadow(radius: 2)
                         
                         // Weekly Calendar View
-                        WeeklyCalendarView(dailyMileage: healthKitManager.dailyMileage)
+                        WeeklyCalendarView(dailyMileage: healthKitManager.dailyMileage, dayTypeManager: dayTypeManager)
                             .padding()
                             .background(Color(.systemBackground))
                             .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -197,6 +263,7 @@ struct StatCard: View {
 // Weekly calendar view showing daily running distances
 struct WeeklyCalendarView: View {
     let dailyMileage: [DailyMileage]
+    @ObservedObject var dayTypeManager: DayTypeManager
     
     private let daysOfWeek = ["M", "T", "W", "T", "F", "S", "S"]
     private let numberOfWeeks = 8
@@ -231,7 +298,7 @@ struct WeeklyCalendarView: View {
                     
                     // Data rows (one per week)
                     ForEach(0..<numberOfWeeks, id: \.self) { weekOffset in
-                        WeekRow(dailyMileage: dailyMileage, weekOffset: weekOffset)
+                        WeekRow(dailyMileage: dailyMileage, weekOffset: weekOffset, dayTypeManager: dayTypeManager)
                     }
                 }
             }
@@ -243,6 +310,7 @@ struct WeeklyCalendarView: View {
 struct WeekRow: View {
     let dailyMileage: [DailyMileage]
     let weekOffset: Int
+    @ObservedObject var dayTypeManager: DayTypeManager
     
     private var calendar: Calendar {
         var cal = Calendar.current
@@ -282,16 +350,13 @@ struct WeekRow: View {
             HStack(spacing: 4) {
                 ForEach(0..<7, id: \.self) { dayIndex in
                     if let dayData = weekData.first(where: { $0.dayOfWeek == dayIndex }) {
-                        DayCell(distance: dayData.distanceInKm, date: dayData.date)
+                        DayCell(distance: dayData.distanceInKm, date: dayData.date, dayTypeManager: dayTypeManager)
                             .frame(maxWidth: .infinity)
                     } else {
-                        // Empty cell
-                        Text("-")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
+                        // Empty cell for days without data
+                        Color(.systemGray6)
                             .frame(maxWidth: .infinity)
                             .frame(height: 44)
-                            .background(Color(.systemGray6))
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                     }
                 }
@@ -305,6 +370,7 @@ struct WeekRow: View {
 struct DayCell: View {
     let distance: Double
     let date: Date
+    @ObservedObject var dayTypeManager: DayTypeManager
     
     private var isToday: Bool {
         Calendar.current.isDateInToday(date)
@@ -314,54 +380,127 @@ struct DayCell: View {
         date > Date()
     }
     
-    private var backgroundColor: Color {
-        if isFuture {
-            return Color(.systemGray6)
-        } else if isToday {
-            return Color.blue.opacity(0.1)
-        } else if distance > 0 {
-            // Color intensity based on distance
-            let intensity = min(distance / 20.0, 1.0) // Cap at 20km for max intensity
-            return Color.green.opacity(0.2 + intensity * 0.6)
-        } else {
-            return Color(.systemGray6)
-        }
+    private var dayType: DayType {
+        dayTypeManager.getDayType(for: date)
     }
     
-    private var textColor: Color {
-        if isFuture {
-            return Color(.tertiaryLabel)
-        } else if distance > 0 {
-            return Color.primary
+    // Calculate the size based on distance (scales from 24 to 40 points to fit text)
+    private var shapeSize: CGFloat {
+        if distance == 0 || isFuture {
+            return 0
+        }
+        let minSize: CGFloat = 24
+        let maxSize: CGFloat = 40
+        let normalizedDistance = min(distance / 20.0, 1.0) // Cap at 20km for max size
+        return minSize + (maxSize - minSize) * normalizedDistance
+    }
+    
+    // Format distance for display
+    private var distanceText: String {
+        if distance >= 10 {
+            return String(format: "%.0f", distance)
         } else {
-            return Color(.secondaryLabel)
+            return String(format: "%.1f", distance)
         }
     }
     
     var body: some View {
-        VStack(spacing: 2) {
-            if isFuture {
-                Text("-")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            } else if distance > 0 {
-                Text(String(format: "%.1f", distance))
-                    .font(.caption2)
-                    .fontWeight(.medium)
-                    .foregroundStyle(textColor)
-            } else {
-                Text("0")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+        ZStack {
+            // Shape based on day type with distance text
+            if distance > 0 && !isFuture {
+                ZStack {
+                    // Background shape
+                    Group {
+                        switch dayType {
+                        case .normal:
+                            Circle()
+                                .fill(dayType.color)
+                                .frame(width: shapeSize, height: shapeSize)
+                        case .workout:
+                            Hexagon()
+                                .fill(dayType.color)
+                                .frame(width: shapeSize, height: shapeSize)
+                        case .long:
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(dayType.color)
+                                .frame(width: shapeSize, height: shapeSize)
+                        }
+                    }
+                    
+                    // Distance text
+                    Text(distanceText)
+                        .font(.system(size: distance >= 10 ? 9 : 8, weight: .bold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.3), radius: 1, x: 0, y: 0.5)
+                }
+                .transition(.scale.combined(with: .opacity))
+            } else if distance == 0 && !isFuture {
+                // Show a small dot for zero distance days (rest days)
+                Circle()
+                    .fill(Color(.systemGray4))
+                    .frame(width: 4, height: 4)
             }
         }
         .frame(height: 44)
-        .background(backgroundColor)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(
-            RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(isToday ? Color.blue : Color.clear, lineWidth: 2)
-        )
+        .contextMenu {
+            if !isFuture {
+                ForEach(DayType.allCases, id: \.self) { type in
+                    Button {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                            dayTypeManager.setDayType(for: date, type: type)
+                        }
+                    } label: {
+                        Label(type.displayName, systemImage: symbolName(for: type))
+                    }
+                }
+            }
+        } preview: {
+            // Empty preview to enable faster context menu
+            EmptyView()
+        }
+    }
+    
+    // Helper to get SF Symbol name for each type
+    private func symbolName(for type: DayType) -> String {
+        switch type {
+        case .normal:
+            return "circle.fill"
+        case .workout:
+            return "hexagon.fill"
+        case .long:
+            return "square.fill"
+        }
+    }
+}
+
+// Hexagon shape for workout days
+struct Hexagon: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        
+        let width = rect.width
+        let height = rect.height
+        let centerX = rect.midX
+        let centerY = rect.midY
+        
+        // Calculate hexagon points (flat top hexagon)
+        let radius = min(width, height) / 2
+        
+        // Start from top-right and go clockwise
+        for i in 0..<6 {
+            let angle = CGFloat(i) * .pi / 3 - .pi / 2 // Start from top
+            let x = centerX + radius * cos(angle)
+            let y = centerY + radius * sin(angle)
+            
+            if i == 0 {
+                path.move(to: CGPoint(x: x, y: y))
+            } else {
+                path.addLine(to: CGPoint(x: x, y: y))
+            }
+        }
+        
+        path.closeSubpath()
+        return path
     }
 }
 
