@@ -69,7 +69,7 @@ class HealthKitManager: ObservableObject {
         weeklyMileage = weeks
     }
     
-    // Fetch daily running mileage for the past 8 weeks
+    // Fetch daily running mileage for the past 16 weeks
     func fetchDailyMileage() async {
         guard HKHealthStore.isHealthDataAvailable() else { return }
         
@@ -84,8 +84,8 @@ class HealthKitManager: ObservableObject {
             return
         }
         
-        // Calculate 8 weeks = 56 days of data
-        let numberOfWeeks = 8
+        // Calculate 16 weeks = 112 days of data
+        let numberOfWeeks = 16
         
         for weekOffset in 0..<numberOfWeeks {
             // Get the Monday of this week

@@ -151,12 +151,45 @@ struct ContentView: View {
     @StateObject private var dayTypeManager = DayTypeManager()
     @StateObject private var weeklyGoalManager = WeeklyGoalManager()
     @State private var selectedDate: Date?
+    @State private var previousSelectedWeekId: UUID?
+    @AppStorage("hasClosedGoalBanner") private var hasClosedGoalBanner = false
+    @AppStorage("lastCheckedWeek") private var lastCheckedWeek = ""
+    
+    private var currentWeek: WeeklyMileage? {
+        // Find the week that contains today
+        let today = Date()
+        return healthKitManager.weeklyMileage.first { week in
+            week.weekStartDate <= today && today < week.weekEndDate
+        }
+    }
     
     private var selectedWeek: WeeklyMileage? {
-        guard let selectedDate = selectedDate else { return nil }
-        return healthKitManager.weeklyMileage.min(by: {
-            abs($0.weekStartDate.timeIntervalSince(selectedDate)) < abs($1.weekStartDate.timeIntervalSince(selectedDate))
-        })
+        // If user is hovering, show that week
+        if let selectedDate = selectedDate {
+            return healthKitManager.weeklyMileage.min(by: {
+                abs($0.weekStartDate.timeIntervalSince(selectedDate)) < abs($1.weekStartDate.timeIntervalSince(selectedDate))
+            })
+        }
+        // Otherwise, default to current week
+        return currentWeek
+    }
+    
+    private var currentWeekKey: String {
+        guard let currentWeek = currentWeek else { return "" }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: currentWeek.weekStartDate)
+    }
+    
+    private var shouldShowGoalBanner: Bool {
+        // Reset the banner if it's a new week
+        if lastCheckedWeek != currentWeekKey {
+            hasClosedGoalBanner = false
+        }
+        
+        guard !hasClosedGoalBanner else { return false }
+        guard let currentWeek = currentWeek else { return false }
+        return weeklyGoalManager.getGoal(for: currentWeek.weekStartDate) == nil
     }
     
     private func raceCountdownText(days: Int) -> String {
@@ -181,6 +214,17 @@ struct ContentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if healthKitManager.isAuthorized {
+                        // Goal Setting Banner
+                        if shouldShowGoalBanner {
+                            GoalBannerView(
+                                hasClosedGoalBanner: $hasClosedGoalBanner,
+                                lastCheckedWeek: $lastCheckedWeek,
+                                currentWeekKey: currentWeekKey,
+                                weeklyMileage: healthKitManager.weeklyMileage,
+                                goalManager: weeklyGoalManager
+                            )
+                        }
+                        
                         // Weekly Mileage Chart
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Weekly Running Distance")
@@ -235,6 +279,13 @@ struct ContentView: View {
                                     }
                                 }
                                 .chartXSelection(value: $selectedDate)
+                                .onChange(of: selectedWeek?.id) { oldValue, newValue in
+                                    // Trigger haptic feedback when switching weeks
+                                    if oldValue != nil && newValue != nil && oldValue != newValue {
+                                        let feedback = UIImpactFeedbackGenerator(style: .light)
+                                        feedback.impactOccurred()
+                                    }
+                                }
                                 .chartXAxis {
                                     AxisMarks(values: .stride(by: .weekOfYear, count: 2)) { _ in
                                         AxisGridLine()
@@ -253,7 +304,7 @@ struct ContentView: View {
                                 .chartYScale(domain: .automatic(includesZero: true))
                                 .frame(height: 150)
                                 
-                                // Show selection info below the chart instead of as annotation
+                                // Show selection info below the chart (defaults to current week)
                                 if let selectedWeek = selectedWeek {
                                     let weekGoal = weeklyGoalManager.getGoal(for: selectedWeek.weekStartDate)
                                     let goalAchieved = weekGoal != nil && selectedWeek.distanceInKm >= weekGoal!
@@ -288,7 +339,7 @@ struct ContentView: View {
                                     .padding()
                                     .background(Color(.secondarySystemBackground))
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
-                                    .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                                    .animation(.smooth(duration: 0.25), value: selectedWeek.id)
                                 }
                                 
 //                                // Summary statistics
@@ -390,6 +441,67 @@ struct ContentView: View {
     }
 }
 
+// MARK: - Goal Banner View
+struct GoalBannerView: View {
+    @Binding var hasClosedGoalBanner: Bool
+    @Binding var lastCheckedWeek: String
+    let currentWeekKey: String
+    let weeklyMileage: [WeeklyMileage]
+    @ObservedObject var goalManager: WeeklyGoalManager
+    
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "target")
+                .font(.title2)
+                .foregroundStyle(.blue)
+            
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Set a Weekly Goal")
+                    .font(.headline)
+            }
+            
+            Spacer()
+            
+            NavigationLink {
+                WeeklyGoalsView(
+                    weeklyMileage: weeklyMileage,
+                    goalManager: goalManager
+                )
+            } label: {
+                Text("Set Goal")
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Color.blue)
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            
+            Button {
+                withAnimation {
+                    hasClosedGoalBanner = true
+                    lastCheckedWeek = currentWeekKey
+                }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding()
+        .background(Color.blue.opacity(0.1))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.blue.opacity(0.3), lineWidth: 1)
+        )
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}
+
 // Helper view for stat cards
 struct StatCard: View {
     let title: String
@@ -413,7 +525,7 @@ struct WeeklyCalendarView: View {
     @ObservedObject var dayTypeManager: DayTypeManager
     
     private let daysOfWeek = ["M", "T", "W", "T", "F", "S", "S"]
-    private let numberOfWeeks = 8
+    private let numberOfWeeks = 16
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -694,12 +806,6 @@ struct WeeklyGoalsView: View {
     
     var body: some View {
         List {
-            Section {
-                Text("Set weekly distance goals for each week. Goals will appear as gray diamonds on your mileage chart.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            
             // Race Date Section
             Section {
                 if let raceDate = goalManager.raceDate {
@@ -736,6 +842,12 @@ struct WeeklyGoalsView: View {
                 }
             } header: {
                 Text("Upcoming Race")
+            }
+            
+            Section {
+                Text("Set weekly distance goals for each week. Goals will appear as gray diamonds on your mileage chart.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
             
             Section {
