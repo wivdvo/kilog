@@ -245,8 +245,8 @@ struct ContentView: View {
                                                 x: .value("Week", week.weekStartDate),
                                                 y: .value("Goal", goal)
                                             )
-                                            .foregroundStyle(.gray.opacity(0.4))
-                                            .symbolSize(40)
+                                            .foregroundStyle(.gray.opacity(0.5))
+//                                            .symbolSize(40)
                                             .symbol(.diamond)
                                         }
                                         
@@ -254,27 +254,21 @@ struct ContentView: View {
                                             x: .value("Week", week.weekStartDate),
                                             y: .value("Distance", week.distanceInKm)
                                         )
-                                        .foregroundStyle(.blue)
-                                        
-                                        AreaMark(
-                                            x: .value("Week", week.weekStartDate),
-                                            y: .value("Distance", week.distanceInKm)
-                                        )
-                                        .foregroundStyle(.blue.opacity(0.2))
+                                        .foregroundStyle(.black)
                                         
                                         // Add point marks for better interaction
                                         PointMark(
                                             x: .value("Week", week.weekStartDate),
                                             y: .value("Distance", week.distanceInKm)
                                         )
-                                        .foregroundStyle(.blue)
+                                        .foregroundStyle(.black)
                                         .symbolSize(selectedWeek?.id == week.id ? 100 : 50)
                                     }
                                     
                                     // Selection indicator
                                     if let selectedWeek = selectedWeek {
                                         RuleMark(x: .value("Selected", selectedWeek.weekStartDate))
-                                            .foregroundStyle(.blue.opacity(0.3))
+                                            .foregroundStyle(.black.opacity(0.3))
                                             .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 5]))
                                     }
                                 }
@@ -318,7 +312,7 @@ struct ContentView: View {
                                             Text(String(format: "%.1f km", selectedWeek.distanceInKm))
                                                 .font(.title3)
                                                 .fontWeight(.semibold)
-                                                .foregroundStyle(.blue)
+                                                .foregroundStyle(.black)
                                             
                                             if let goal = weekGoal {
                                                 HStack(spacing: 4) {
@@ -342,18 +336,7 @@ struct ContentView: View {
                                     .animation(.smooth(duration: 0.25), value: selectedWeek.id)
                                 }
                                 
-//                                // Summary statistics
-//                                if let totalDistance = healthKitManager.weeklyMileage.map({ $0.distanceInKm }).reduce(0, +) as Double?,
-//                                   let avgDistance = (totalDistance / Double(healthKitManager.weeklyMileage.count)) as Double?,
-//                                   let maxWeek = healthKitManager.weeklyMileage.max(by: { $0.distanceInKm < $1.distanceInKm }) {
-//                                    
-//                                    HStack(spacing: 20) {
-//                                        StatCard(title: "Total", value: String(format: "%.1f", totalDistance))
-//                                        StatCard(title: "Average", value: String(format: "%.1f", avgDistance))
-//                                        StatCard(title: "Best Week", value: String(format: "%.1f", maxWeek.distanceInKm))
-//                                    }
-//                                    .frame(maxWidth: .infinity)
-//                                }
+
                             }
                         }
                         .padding()
@@ -770,6 +753,7 @@ struct WeeklyGoalsView: View {
     
     @State private var editingGoals: [String: String] = [:]
     @State private var showingRaceDatePicker = false
+    @State private var allWeeksForGoalSetting: [WeeklyMileage] = []
     @FocusState private var focusedField: String?
     @Environment(\.dismiss) private var dismiss
     
@@ -788,8 +772,9 @@ struct WeeklyGoalsView: View {
     // Save all pending edits
     private func saveAllPendingEdits() {
         for (weekKey, text) in editingGoals {
-            // Find the week by matching the key
-            if let week = weeklyMileage.first(where: { 
+            // Find the week by matching the key (check both actual weeks and next week)
+            let allWeeks = allWeeksForGoalSetting
+            if let week = allWeeks.first(where: { 
                 let formatter = DateFormatter()
                 formatter.dateFormat = "yyyy-MM-dd"
                 return formatter.string(from: $0.weekStartDate) == weekKey
@@ -851,12 +836,13 @@ struct WeeklyGoalsView: View {
             }
             
             Section {
-                ForEach(weeklyMileage.reversed()) { week in
+                ForEach(allWeeksForGoalSetting.reversed()) { week in
                     WeekGoalRow(
                         week: week,
                         goalManager: goalManager,
                         editingGoals: $editingGoals,
-                        focusedField: $focusedField
+                        focusedField: $focusedField,
+                        isNextWeek: week.weekStartDate > Date()
                     )
                 }
             } header: {
@@ -882,6 +868,32 @@ struct WeeklyGoalsView: View {
         .sheet(isPresented: $showingRaceDatePicker) {
             RaceDatePickerView(goalManager: goalManager, isPresented: $showingRaceDatePicker)
         }
+        .onAppear {
+            setupWeeks()
+        }
+    }
+    
+    // Generate the weeks list once when view appears
+    private func setupWeeks() {
+        var weeks = weeklyMileage
+        
+        // Generate next week's data
+        if let lastWeek = weeklyMileage.last {
+            var cal = Calendar.current
+            cal.firstWeekday = 2 // Monday
+            
+            if let nextWeekStart = cal.date(byAdding: .weekOfYear, value: 1, to: lastWeek.weekStartDate),
+               let nextWeekEnd = cal.date(byAdding: .day, value: 7, to: nextWeekStart) {
+                let nextWeek = WeeklyMileage(
+                    weekStartDate: nextWeekStart,
+                    weekEndDate: nextWeekEnd,
+                    distanceInKm: 0
+                )
+                weeks.append(nextWeek)
+            }
+        }
+        
+        allWeeksForGoalSetting = weeks
     }
 }
 
@@ -930,6 +942,7 @@ struct WeekGoalRow: View {
     @ObservedObject var goalManager: WeeklyGoalManager
     @Binding var editingGoals: [String: String]
     var focusedField: FocusState<String?>.Binding
+    var isNextWeek: Bool = false
     
     private var calendar: Calendar {
         var cal = Calendar.current
@@ -967,12 +980,30 @@ struct WeekGoalRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text(week.weekRangeLabel)
-                    .font(.body)
+                HStack(spacing: 6) {
+                    Text(week.weekRangeLabel)
+                        .font(.body)
+                    
+                    if isNextWeek {
+                        Text("Next Week")
+                            .font(.caption)
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(Color.blue)
+                            .clipShape(Capsule())
+                    }
+                }
                 
-                Text(String(format: "Actual: %.1f km", week.distanceInKm))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if !isNextWeek {
+                    Text(String(format: "Actual: %.1f km", week.distanceInKm))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Not started yet")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             
