@@ -159,6 +159,23 @@ struct ContentView: View {
         })
     }
     
+    private func raceCountdownText(days: Int) -> String {
+        if days == 0 {
+            return "Race Day!"
+        } else if days == 1 {
+            return "1 day"
+        } else if days <= 14 {
+            return "\(days) days"
+        } else {
+            let weeks = days / 7
+            if weeks == 1 {
+                return "1 week"
+            } else {
+                return "\(weeks) weeks"
+            }
+        }
+    }
+    
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -274,18 +291,18 @@ struct ContentView: View {
                                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                                 }
                                 
-                                // Summary statistics
-                                if let totalDistance = healthKitManager.weeklyMileage.map({ $0.distanceInKm }).reduce(0, +) as Double?,
-                                   let avgDistance = (totalDistance / Double(healthKitManager.weeklyMileage.count)) as Double?,
-                                   let maxWeek = healthKitManager.weeklyMileage.max(by: { $0.distanceInKm < $1.distanceInKm }) {
-                                    
-                                    HStack(spacing: 20) {
-                                        StatCard(title: "Total", value: String(format: "%.1f", totalDistance))
-                                        StatCard(title: "Average", value: String(format: "%.1f", avgDistance))
-                                        StatCard(title: "Best Week", value: String(format: "%.1f", maxWeek.distanceInKm))
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                }
+//                                // Summary statistics
+//                                if let totalDistance = healthKitManager.weeklyMileage.map({ $0.distanceInKm }).reduce(0, +) as Double?,
+//                                   let avgDistance = (totalDistance / Double(healthKitManager.weeklyMileage.count)) as Double?,
+//                                   let maxWeek = healthKitManager.weeklyMileage.max(by: { $0.distanceInKm < $1.distanceInKm }) {
+//                                    
+//                                    HStack(spacing: 20) {
+//                                        StatCard(title: "Total", value: String(format: "%.1f", totalDistance))
+//                                        StatCard(title: "Average", value: String(format: "%.1f", avgDistance))
+//                                        StatCard(title: "Best Week", value: String(format: "%.1f", maxWeek.distanceInKm))
+//                                    }
+//                                    .frame(maxWidth: .infinity)
+//                                }
                             }
                         }
                         .padding()
@@ -344,7 +361,7 @@ struct ContentView: View {
                         Spacer()
                         
                         if let days = weeklyGoalManager.daysUntilRace() {
-                            Text(days == 0 ? "Race Day!" : days == 1 ? "1 day" : "\(days) days")
+                            Text(raceCountdownText(days: days))
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -765,9 +782,9 @@ struct RaceDatePickerView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 20) {
-                Text("Select your race date")
-                    .font(.headline)
-                    .padding(.top)
+//                Text("Select your race date")
+//                    .font(.headline)
+//                    .padding(.top)
                 
                 DatePicker("Race Date", selection: $selectedDate, in: Date()..., displayedComponents: .date)
                     .datePickerStyle(.graphical)
