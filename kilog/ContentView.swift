@@ -78,8 +78,14 @@ class DayTypeManager: ObservableObject {
 @MainActor
 class WeeklyGoalManager: ObservableObject {
     @Published private(set) var weeklyGoals: [String: Double] = [:]
+    @Published var raceDate: Date? {
+        didSet {
+            saveToUserDefaults()
+        }
+    }
     
     private let userDefaultsKey = "weeklyGoals"
+    private let raceDateKey = "raceDate"
     
     init() {
         loadFromUserDefaults()
@@ -100,6 +106,15 @@ class WeeklyGoalManager: ObservableObject {
         return weeklyGoals[key]
     }
     
+    func daysUntilRace() -> Int? {
+        guard let raceDate = raceDate else { return nil }
+        let calendar = Calendar.current
+        let startOfToday = calendar.startOfDay(for: Date())
+        let startOfRaceDay = calendar.startOfDay(for: raceDate)
+        let components = calendar.dateComponents([.day], from: startOfToday, to: startOfRaceDay)
+        return components.day
+    }
+    
     private func weekKey(for date: Date) -> String {
         var calendar = Calendar.current
         calendar.firstWeekday = 2 // Monday
@@ -115,6 +130,11 @@ class WeeklyGoalManager: ObservableObject {
     
     private func saveToUserDefaults() {
         UserDefaults.standard.set(weeklyGoals, forKey: userDefaultsKey)
+        if let raceDate = raceDate {
+            UserDefaults.standard.set(raceDate, forKey: raceDateKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: raceDateKey)
+        }
     }
     
     private func loadFromUserDefaults() {
@@ -122,6 +142,7 @@ class WeeklyGoalManager: ObservableObject {
             return
         }
         weeklyGoals = dict
+        raceDate = UserDefaults.standard.object(forKey: raceDateKey) as? Date
     }
 }
 
@@ -217,14 +238,34 @@ struct ContentView: View {
                                 
                                 // Show selection info below the chart instead of as annotation
                                 if let selectedWeek = selectedWeek {
+                                    let weekGoal = weeklyGoalManager.getGoal(for: selectedWeek.weekStartDate)
+                                    let goalAchieved = weekGoal != nil && selectedWeek.distanceInKm >= weekGoal!
+                                    
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(selectedWeek.weekRangeLabel)
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
-                                        Text(String(format: "%.1f km", selectedWeek.distanceInKm))
-                                            .font(.title3)
-                                            .fontWeight(.semibold)
-                                            .foregroundStyle(.blue)
+                                        
+                                        HStack(spacing: 8) {
+                                            Text(String(format: "%.1f km", selectedWeek.distanceInKm))
+                                                .font(.title3)
+                                                .fontWeight(.semibold)
+                                                .foregroundStyle(.blue)
+                                            
+                                            if let goal = weekGoal {
+                                                HStack(spacing: 4) {
+                                                    Text("/ \(String(format: "%.1f", goal)) km")
+                                                        .font(.title3)
+                                                        .foregroundStyle(.secondary)
+                                                    
+                                                    if goalAchieved {
+                                                        Image(systemName: "checkmark.circle.fill")
+                                                            .foregroundStyle(.gray)
+                                                            .font(.title3)
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding()
@@ -295,6 +336,21 @@ struct ContentView: View {
             }
             .navigationTitle("kilog")
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    HStack {
+                        Text("kilog")
+                            .font(.headline)
+                        
+                        Spacer()
+                        
+                        if let days = weeklyGoalManager.daysUntilRace() {
+                            Text(days == 0 ? "Race Day!" : days == 1 ? "1 day" : "\(days) days")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                
                 ToolbarItem(placement: .primaryAction) {
                     NavigationLink {
                         WeeklyGoalsView(
@@ -306,6 +362,7 @@ struct ContentView: View {
                     }
                 }
             }
+            .toolbarTitleDisplayMode(.inline)
             .task {
                 // Only request if available to prevent crashes
                 if HKHealthStore.isHealthDataAvailable() {
@@ -583,6 +640,7 @@ struct WeeklyGoalsView: View {
     @ObservedObject var goalManager: WeeklyGoalManager
     
     @State private var editingGoals: [String: String] = [:]
+    @State private var showingRaceDatePicker = false
     @FocusState private var focusedField: String?
     @Environment(\.dismiss) private var dismiss
     
@@ -625,6 +683,44 @@ struct WeeklyGoalsView: View {
                     .foregroundStyle(.secondary)
             }
             
+            // Race Date Section
+            Section {
+                if let raceDate = goalManager.raceDate {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Race Date")
+                                .font(.body)
+                            Text(raceDate, style: .date)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            if let days = goalManager.daysUntilRace() {
+                                Text(days == 0 ? "Today!" : days == 1 ? "Tomorrow" : "\(days) days to go")
+                                    .font(.caption)
+                                    .foregroundStyle(.blue)
+                            }
+                        }
+                        
+                        Spacer()
+                        
+                        Button(role: .destructive) {
+                            goalManager.raceDate = nil
+                        } label: {
+                            Image(systemName: "trash")
+                                .foregroundStyle(.red)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } else {
+                    Button {
+                        showingRaceDatePicker = true
+                    } label: {
+                        Label("Add Race Date", systemImage: "flag.fill")
+                    }
+                }
+            } header: {
+                Text("Upcoming Race")
+            }
+            
             Section {
                 ForEach(weeklyMileage.reversed()) { week in
                     WeekGoalRow(
@@ -654,6 +750,48 @@ struct WeeklyGoalsView: View {
                 }
             }
         }
+        .sheet(isPresented: $showingRaceDatePicker) {
+            RaceDatePickerView(goalManager: goalManager, isPresented: $showingRaceDatePicker)
+        }
+    }
+}
+
+// MARK: - Race Date Picker View
+struct RaceDatePickerView: View {
+    @ObservedObject var goalManager: WeeklyGoalManager
+    @Binding var isPresented: Bool
+    @State private var selectedDate = Date()
+    
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                Text("Select your race date")
+                    .font(.headline)
+                    .padding(.top)
+                
+                DatePicker("Race Date", selection: $selectedDate, in: Date()..., displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .padding()
+                
+                Spacer()
+            }
+            .navigationTitle("Race Date")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        isPresented = false
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        goalManager.raceDate = selectedDate
+                        isPresented = false
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }
 
