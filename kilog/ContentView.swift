@@ -224,6 +224,7 @@ struct HomeView: View {
                                             PointMark(
                                                 x: .value("Week", week.weekStartDate),
                                                 y: .value("Goal", goal)
+//                                                series: .value("Type", "Goal")
                                             )
                                             .foregroundStyle(settingsManager.goalDotColor)
 //                                            .symbolSize(40)
@@ -232,9 +233,11 @@ struct HomeView: View {
                                         
                                         LineMark(
                                             x: .value("Week", week.weekStartDate),
-                                            y: .value("Distance", week.distanceInKm)
+                                            y: .value("Distance", week.distanceInKm),
+                                            series: .value("Type", "Actual")
                                         )
                                         .foregroundStyle(settingsManager.chartLineColor)
+                                        .lineStyle(StrokeStyle(lineWidth: 3))
                                         
                                         // Add point marks for better interaction
                                         PointMark(
@@ -262,7 +265,9 @@ struct HomeView: View {
                                 }
                                 .chartXAxis {
                                     AxisMarks(values: .stride(by: .weekOfYear, count: 2)) { _ in
-                                        AxisGridLine()
+                                        // AxisGridLine() // Remove or comment this out to hide vertical lines
+                                        AxisTick()
+//                                        AxisValueLabel()
                                     }
                                 }
                                 .chartYAxis {
@@ -276,7 +281,7 @@ struct HomeView: View {
                                     }
                                 }
                                 .chartYScale(domain: .automatic(includesZero: true))
-                                .frame(height: 150)
+                                .frame(height: 100)
                                 
                                 // Show selection info below the chart (defaults to current week)
                                 if let selectedWeek = selectedWeek {
