@@ -5,6 +5,8 @@
 
 import SwiftUI
 
+// MARK: - Settings View
+
 struct SettingsView: View {
     @ObservedObject var settingsManager: SettingsManager
     

@@ -6,6 +6,8 @@
 import Foundation
 import Combine
 
+// MARK: - Race Model
+
 struct Race: Identifiable, Codable {
     let id: UUID
     var name: String
@@ -18,6 +20,8 @@ struct Race: Identifiable, Codable {
     }
 }
 
+// MARK: - Race Manager
+
 @MainActor
 class RaceManager: ObservableObject {
     @Published private(set) var races: [Race] = []
@@ -29,6 +33,8 @@ class RaceManager: ObservableObject {
         loadFromUserDefaults()
         cleanupPastRaces()
     }
+    
+    // MARK: Public API
     
     var soonestUpcomingRace: Race? {
         let today = Calendar.current.startOfDay(for: Date())
@@ -67,6 +73,8 @@ class RaceManager: ObservableObject {
             saveToUserDefaults()
         }
     }
+    
+    // MARK: Persistence
     
     private func saveToUserDefaults() {
         if let data = try? JSONEncoder().encode(races) {

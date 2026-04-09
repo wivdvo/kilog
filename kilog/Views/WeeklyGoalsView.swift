@@ -1,0 +1,227 @@
+//
+//  WeeklyGoalsView.swift
+//  kilog
+//
+
+import SwiftUI
+
+// MARK: - Weekly Goals View
+
+struct WeeklyGoalsView: View {
+    let weeklyMileage: [WeeklyMileage]
+    @ObservedObject var goalManager: WeeklyGoalManager
+    var showDoneButton: Bool = false
+    
+    @State private var editingGoals: [String: String] = [:]
+    @State private var allWeeksForGoalSetting: [WeeklyMileage] = []
+    @FocusState private var focusedField: String?
+    @Environment(\.dismiss) private var dismiss
+    
+    private var calendar: Calendar {
+        var cal = Calendar.current
+        cal.firstWeekday = 2 // Monday
+        return cal
+    }
+    
+    // MARK: Helpers
+    
+    private func weekKey(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+    
+    private func saveAllPendingEdits() {
+        for (weekKey, text) in editingGoals {
+            let allWeeks = allWeeksForGoalSetting
+            if let week = allWeeks.first(where: {
+                let formatter = DateFormatter()
+                formatter.dateFormat = "yyyy-MM-dd"
+                return formatter.string(from: $0.weekStartDate) == weekKey
+            }) {
+                if text.isEmpty {
+                    goalManager.setGoal(for: week.weekStartDate, goal: nil)
+                } else if let goalValue = Double(text), goalValue > 0 {
+                    goalManager.setGoal(for: week.weekStartDate, goal: goalValue)
+                }
+            }
+        }
+        editingGoals.removeAll()
+    }
+    
+    private func setupWeeks() {
+        var weeks = weeklyMileage
+        
+        if let lastWeek = weeklyMileage.last {
+            var cal = Calendar.current
+            cal.firstWeekday = 2 // Monday
+            
+            if let nextWeekStart = cal.date(byAdding: .weekOfYear, value: 1, to: lastWeek.weekStartDate),
+               let nextWeekEnd = cal.date(byAdding: .day, value: 7, to: nextWeekStart) {
+                let nextWeek = WeeklyMileage(
+                    weekStartDate: nextWeekStart,
+                    weekEndDate: nextWeekEnd,
+                    distanceInKm: 0
+                )
+                weeks.append(nextWeek)
+            }
+        }
+        
+        allWeeksForGoalSetting = weeks
+    }
+    
+    // MARK: Body
+    
+    var body: some View {
+        List {
+            Section {
+                Text("Set weekly distance goals for each week. Goals will appear as gray diamonds on your mileage chart.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .listRowBackground(Color(white: 0.18))
+            }
+            
+            Section {
+                ForEach(allWeeksForGoalSetting.reversed()) { week in
+                    WeekGoalRow(
+                        week: week,
+                        goalManager: goalManager,
+                        editingGoals: $editingGoals,
+                        focusedField: $focusedField,
+                        isNextWeek: week.weekStartDate > Date()
+                    )
+                    .listRowBackground(Color(white: 0.18))
+                }
+            } header: {
+                HStack {
+                    Text("Week")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Goal (km)")
+                        .frame(width: 100, alignment: .trailing)
+                }
+            }
+        }
+        .navigationTitle("Weekly Goals")
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollContentBackground(.hidden)
+        .background(Color(white: 0.12))
+        .toolbar {
+            if showDoneButton {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        focusedField = nil
+                        saveAllPendingEdits()
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .onAppear {
+            setupWeeks()
+        }
+    }
+}
+
+// MARK: - Week Goal Row
+
+struct WeekGoalRow: View {
+    let week: WeeklyMileage
+    @ObservedObject var goalManager: WeeklyGoalManager
+    @Binding var editingGoals: [String: String]
+    var focusedField: FocusState<String?>.Binding
+    var isNextWeek: Bool = false
+    
+    // MARK: Computed Properties
+    
+    private var calendar: Calendar {
+        var cal = Calendar.current
+        cal.firstWeekday = 2 // Monday
+        return cal
+    }
+    
+    private var weekKey: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: week.weekStartDate)
+    }
+    
+    private var currentGoal: Double? {
+        goalManager.getGoal(for: week.weekStartDate)
+    }
+    
+    private var goalText: Binding<String> {
+        Binding(
+            get: {
+                if let editing = editingGoals[weekKey] {
+                    return editing
+                }
+                if let goal = currentGoal {
+                    return String(format: "%.1f", goal)
+                }
+                return ""
+            },
+            set: { newValue in
+                editingGoals[weekKey] = newValue
+            }
+        )
+    }
+    
+    // MARK: Body
+    
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    if isNextWeek {
+                        Text(week.weekRangeLabel + " (Next Week)")
+                            .font(.body)
+                    }
+                    else {
+                        Text(week.weekRangeLabel)
+                            .font(.body)
+                    }
+                }
+                
+                if !isNextWeek {
+                    Text(String(format: "Actual: %.1f km", week.distanceInKm))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Not started yet")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            
+            TextField("Goal", text: goalText)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 100)
+                .focused(focusedField, equals: weekKey)
+                .onChange(of: focusedField.wrappedValue) { oldValue, newValue in
+                    if oldValue == weekKey && newValue != weekKey {
+                        saveGoal()
+                    }
+                }
+                .onSubmit {
+                    saveGoal()
+                }
+        }
+    }
+    
+    // MARK: Persistence
+    
+    private func saveGoal() {
+        guard let text = editingGoals[weekKey] else { return }
+        
+        if text.isEmpty {
+            goalManager.setGoal(for: week.weekStartDate, goal: nil)
+        } else if let goalValue = Double(text), goalValue > 0 {
+            goalManager.setGoal(for: week.weekStartDate, goal: goalValue)
+        }
+        
+        editingGoals.removeValue(forKey: weekKey)
+    }
+}

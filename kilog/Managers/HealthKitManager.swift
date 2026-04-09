@@ -9,6 +9,8 @@ import Foundation
 import HealthKit
 import Combine
 
+// MARK: - HealthKit Manager
+
 @MainActor
 class HealthKitManager: ObservableObject {
     private let healthStore = HKHealthStore()
@@ -18,7 +20,8 @@ class HealthKitManager: ObservableObject {
     @Published var authorizationError: Error?
     var includeHiking: Bool = true
     
-    // Request authorization to access HealthKit data
+    // MARK: Authorization
+    
     func requestAuthorization() async {
         guard HKHealthStore.isHealthDataAvailable() else {
             return
@@ -37,7 +40,8 @@ class HealthKitManager: ObservableObject {
         }
     }
     
-    // Re-fetch all data (e.g. when hiking toggle changes)
+    // MARK: Data Fetching
+    
     func refreshData() async {
         await fetchWeeklyMileage()
         await fetchDailyMileage()
@@ -125,7 +129,8 @@ class HealthKitManager: ObservableObject {
         dailyMileage = days.sorted { $0.date < $1.date }
     }
     
-    // Fetch running distance for a specific date range
+    // MARK: Private Helpers
+    
     private func fetchRunningDistance(from startDate: Date, to endDate: Date) async -> Double {
         guard let distanceType = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning) else {
             return 0.0
@@ -177,7 +182,8 @@ class HealthKitManager: ObservableObject {
     }
 }
 
-// Model for weekly mileage data
+// MARK: - Weekly Mileage Model
+
 struct WeeklyMileage: Identifiable {
     let id = UUID()
     let weekStartDate: Date
@@ -213,7 +219,8 @@ struct WeeklyMileage: Identifiable {
     }
 }
 
-// Model for daily mileage data
+// MARK: - Daily Mileage Model
+
 struct DailyMileage: Identifiable {
     let id = UUID()
     let date: Date

@@ -5,6 +5,8 @@
 
 import SwiftUI
 
+// MARK: - Main Tab View
+
 struct MainTabView: View {
     @ObservedObject var healthKitManager: HealthKitManager
     @ObservedObject var dayTypeManager: DayTypeManager
@@ -46,4 +48,17 @@ struct MainTabView: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
     }
+}
+
+// MARK: - Preview
+
+#Preview {
+    MainTabView(
+        healthKitManager: HealthKitManager(),
+        dayTypeManager: DayTypeManager(),
+        weeklyGoalManager: WeeklyGoalManager(),
+        settingsManager: SettingsManager(),
+        raceManager: RaceManager()
+    )
+    .preferredColorScheme(.dark)
 }

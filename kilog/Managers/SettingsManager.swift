@@ -6,6 +6,8 @@
 import SwiftUI
 import Combine
 
+// MARK: - Color Hex Extension
+
 extension Color {
     init(hex: Int) {
         self.init(

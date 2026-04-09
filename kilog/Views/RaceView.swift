@@ -5,6 +5,8 @@
 
 import SwiftUI
 
+// MARK: - Race View
+
 struct RaceView: View {
     @ObservedObject var raceManager: RaceManager
     @State private var showingAddRace = false
@@ -90,6 +92,8 @@ struct RaceView: View {
         }
     }
 }
+
+// MARK: - Add Race View
 
 struct AddRaceView: View {
     @ObservedObject var raceManager: RaceManager
