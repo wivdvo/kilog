@@ -132,7 +132,7 @@ class HealthKitManager: ObservableObject {
     // MARK: Private Helpers
     
     private func fetchRunningDistance(from startDate: Date, to endDate: Date) async -> Double {
-        guard let distanceType = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning) else {
+        guard HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning) != nil else {
             return 0.0
         }
         
