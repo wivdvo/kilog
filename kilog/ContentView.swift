@@ -296,10 +296,19 @@ struct HomeView: View {
                                                         .font(.title3)
                                                         .foregroundStyle(.secondary)
                                                     
+                                            
+                                                    
                                                     if goalAchieved {
-                                                        Image(systemName: "checkmark.circle.fill")
+                                                        Image(systemName: "checkmark.circle")
                                                             .foregroundStyle(.gray)
                                                             .font(.title3)
+                                                    }
+                                                    Spacer()
+                                                    if !goalAchieved {
+                                                        let missing_distance = goal - selectedWeek.distanceInKm
+                                                        Text("-" + String(format: "%.1f", missing_distance) + " km")
+                                                        .font(.title3)
+                                                        .foregroundStyle(.secondary)
                                                     }
                                                 }
                                             }
