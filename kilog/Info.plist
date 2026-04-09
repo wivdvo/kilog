@@ -4,5 +4,10 @@
 <dict>
 	<key>NSHealth​Share​Usage​Description</key>
 	<string>kilog needs access to your running workouts to display your weekly mileage statistics</string>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 </dict>
 </plist>
