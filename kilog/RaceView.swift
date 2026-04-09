@@ -60,6 +60,7 @@ struct RaceView: View {
                                     .font(.subheadline)
                                     .foregroundStyle(.blue)
                             }
+                            .listRowBackground(Color(white: 0.18))
                         }
                         .onDelete { indexSet in
                             for index in indexSet {
@@ -67,10 +68,12 @@ struct RaceView: View {
                             }
                         }
                     }
+                    .scrollContentBackground(.hidden)
                 }
             }
             .navigationTitle("Races")
             .navigationBarTitleDisplayMode(.inline)
+            .background(Color(white: 0.12))
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
@@ -98,11 +101,15 @@ struct AddRaceView: View {
         NavigationStack {
             Form {
                 TextField("Race Name", text: $raceName)
+                    .listRowBackground(Color(white: 0.18))
                 
                 DatePicker("Date", selection: $raceDate, in: Date()..., displayedComponents: .date)
+                    .listRowBackground(Color(white: 0.18))
             }
             .navigationTitle("Add Race")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden)
+            .background(Color(white: 0.12))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {

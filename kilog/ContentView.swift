@@ -17,15 +17,6 @@ enum DayType: String, CaseIterable {
     case workout
     case hike
     
-    var color: Color {
-        switch self {
-        case .normal: return .green
-        case .workout: return .red
-        case .long: return .mint
-        case .hike: return .orange
-        }
-    }
-    
     var displayName: String {
         switch self {
         case .normal: return "Normal Run"
@@ -647,9 +638,11 @@ struct DayCell: View {
                                     .fill(settingsManager.color(for: dayType))
                                     .frame(width: shapeSize, height: shapeSize)
                             case .hike:
+                                let hikeSize = shapeSize * 1
                                 Triangle()
                                     .fill(settingsManager.color(for: dayType))
-                                    .frame(width: shapeSize, height: shapeSize)
+                                    .frame(width: hikeSize, height: hikeSize)
+                                    .offset(y: -hikeSize * 0.06)
                             }
                         }
                     }
@@ -735,11 +728,37 @@ struct Hexagon: Shape {
 
 // Triangle shape for hike days
 struct Triangle: Shape {
+    var cornerRadius: CGFloat = 3
+
     func path(in rect: CGRect) -> Path {
+        let points = [
+            CGPoint(x: rect.midX, y: rect.minY),
+            CGPoint(x: rect.maxX, y: rect.maxY),
+            CGPoint(x: rect.minX, y: rect.maxY)
+        ]
         var path = Path()
-        path.move(to: CGPoint(x: rect.midX, y: rect.minY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        for i in 0..<3 {
+            let prev = points[(i + 2) % 3]
+            let curr = points[i]
+            let next = points[(i + 1) % 3]
+
+            let v1 = CGPoint(x: prev.x - curr.x, y: prev.y - curr.y)
+            let v2 = CGPoint(x: next.x - curr.x, y: next.y - curr.y)
+            let len1 = hypot(v1.x, v1.y)
+            let len2 = hypot(v2.x, v2.y)
+            let n1 = CGPoint(x: v1.x / len1, y: v1.y / len1)
+            let n2 = CGPoint(x: v2.x / len2, y: v2.y / len2)
+
+            let p1 = CGPoint(x: curr.x + n1.x * cornerRadius, y: curr.y + n1.y * cornerRadius)
+            let p2 = CGPoint(x: curr.x + n2.x * cornerRadius, y: curr.y + n2.y * cornerRadius)
+
+            if i == 0 {
+                path.move(to: p1)
+            } else {
+                path.addLine(to: p1)
+            }
+            path.addQuadCurve(to: p2, control: curr)
+        }
         path.closeSubpath()
         return path
     }
@@ -794,6 +813,7 @@ struct WeeklyGoalsView: View {
                 Text("Set weekly distance goals for each week. Goals will appear as gray diamonds on your mileage chart.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .listRowBackground(Color(white: 0.18))
             }
             
             Section {
@@ -805,6 +825,7 @@ struct WeeklyGoalsView: View {
                         focusedField: $focusedField,
                         isNextWeek: week.weekStartDate > Date()
                     )
+                    .listRowBackground(Color(white: 0.18))
                 }
             } header: {
                 HStack {
@@ -817,6 +838,8 @@ struct WeeklyGoalsView: View {
         }
         .navigationTitle("Weekly Goals")
         .navigationBarTitleDisplayMode(.inline)
+        .scrollContentBackground(.hidden)
+        .background(Color(white: 0.12))
         .toolbar {
             if showDoneButton {
                 ToolbarItem(placement: .confirmationAction) {
@@ -902,18 +925,25 @@ struct WeekGoalRow: View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(week.weekRangeLabel)
-                        .font(.body)
-                    
                     if isNextWeek {
-                        Text("Next Week")
-                            .font(.caption)
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
-                            .background(Color.blue)
-                            .clipShape(Capsule())
+                        Text(week.weekRangeLabel + " (Next Week)")
+                            .font(.body)
                     }
+                    else {
+                        Text(week.weekRangeLabel)
+                            .font(.body)
+                    }
+                    
+//                    if isNextWeek {
+//                        Text("Next Week")
+//                            .font(.caption)
+//                            .foregroundStyle(.white)
+//                            .padding(.horizontal, 8)
+//                            .padding(.vertical, 2)
+//                            .background(Color.blue)
+//                            .clipShape(Capsule())
+//                    }
+                    
                 }
                 
                 if !isNextWeek {

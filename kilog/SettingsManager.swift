@@ -6,25 +6,35 @@
 import SwiftUI
 import Combine
 
+extension Color {
+    init(hex: Int) {
+        self.init(
+            red: Double((hex >> 16) & 0xFF) / 255.0,
+            green: Double((hex >> 8) & 0xFF) / 255.0,
+            blue: Double(hex & 0xFF) / 255.0
+        )
+    }
+}
+
 // MARK: - Settings Manager
 @MainActor
 class SettingsManager: ObservableObject {
-    @Published var chartLineColor: Color = .white {
+    @Published var chartLineColor: Color = Color(hex: 0x669D34) {
         didSet { saveToUserDefaults() }
     }
-    @Published var goalDotColor: Color = Color.gray.opacity(0.5) {
+    @Published var goalDotColor: Color = Color(hex: 0x999999).opacity(0.5) {
         didSet { saveToUserDefaults() }
     }
-    @Published var normalRunColor: Color = .green {
+    @Published var normalRunColor: Color = Color(hex: 0x4E7A27) {
         didSet { saveToUserDefaults() }
     }
-    @Published var workoutColor: Color = .red {
+    @Published var workoutColor: Color = Color(hex: 0x7A219E) {
         didSet { saveToUserDefaults() }
     }
-    @Published var longRunColor: Color = .blue {
+    @Published var longRunColor: Color = Color(hex: 0x263E0F){
         didSet { saveToUserDefaults() }
     }
-    @Published var hikeColor: Color = .orange {
+    @Published var hikeColor: Color = Color(hex: 0xFF8D28) {
         didSet { saveToUserDefaults() }
     }
     @Published var useUniformShapes: Bool = false {
