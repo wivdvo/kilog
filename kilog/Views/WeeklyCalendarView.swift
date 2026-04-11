@@ -23,6 +23,11 @@ struct WeeklyCalendarView: View {
         }
         return (minDist, max(maxDist, minDist + 0.1))
     }
+
+    // Pre-group daily mileage by week offset
+    private var mileageByWeek: [Int: [DailyMileage]] {
+        Dictionary(grouping: dailyMileage, by: \.weekOffset)
+    }
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -36,6 +41,14 @@ struct WeeklyCalendarView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 40)
             } else {
+                let range = distanceRange
+                let grouped = mileageByWeek
+                let useUniform = settingsManager.useUniformShapes
+                let normalColor = settingsManager.normalRunColor
+                let workoutCol = settingsManager.workoutColor
+                let raceCol = settingsManager.raceColor
+                let hikeCol = settingsManager.hikeColor
+
                 VStack(spacing: 0) {
                     // Header row with day names
                     HStack(spacing: 4) {
@@ -54,11 +67,15 @@ struct WeeklyCalendarView: View {
                     // Data rows (one per week)
                     ForEach(0..<numberOfWeeks, id: \.self) { weekOffset in
                         WeekRow(
-                            dailyMileage: dailyMileage,
+                            weekData: grouped[weekOffset] ?? [],
                             weekOffset: weekOffset,
                             dayTypeManager: dayTypeManager,
-                            settingsManager: settingsManager,
-                            distanceRange: distanceRange
+                            distanceRange: range,
+                            useUniformShapes: useUniform,
+                            normalRunColor: normalColor,
+                            workoutColor: workoutCol,
+                            raceColor: raceCol,
+                            hikeColor: hikeCol
                         )
                     }
                 }
@@ -69,22 +86,22 @@ struct WeeklyCalendarView: View {
 
 // MARK: - Week Row
 
+private let weekLabelFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "MMM d"
+    return f
+}()
+
 struct WeekRow: View {
-    let dailyMileage: [DailyMileage]
+    let weekData: [DailyMileage]
     let weekOffset: Int
     @ObservedObject var dayTypeManager: DayTypeManager
-    @ObservedObject var settingsManager: SettingsManager
     let distanceRange: (min: Double, max: Double)
-    
-    private var calendar: Calendar {
-        var cal = Calendar.current
-        cal.firstWeekday = 2 // Monday
-        return cal
-    }
-    
-    private var weekData: [DailyMileage] {
-        dailyMileage.filter { $0.weekOffset == weekOffset }
-    }
+    let useUniformShapes: Bool
+    let normalRunColor: Color
+    let workoutColor: Color
+    let raceColor: Color
+    let hikeColor: Color
     
     private var weekLabel: String {
         if weekOffset == 0 {
@@ -93,11 +110,18 @@ struct WeekRow: View {
             return "Last week"
         } else {
             if let firstDay = weekData.first(where: { $0.dayOfWeek == 0 }) {
-                let formatter = DateFormatter()
-                formatter.dateFormat = "MMM d"
-                return formatter.string(from: firstDay.date)
+                return weekLabelFormatter.string(from: firstDay.date)
             }
             return "\(weekOffset) weeks ago"
+        }
+    }
+
+    private func color(for dayType: DayType) -> Color {
+        switch dayType {
+        case .normal:  return normalRunColor
+        case .workout: return workoutColor
+        case .race:    return raceColor
+        case .hike:    return hikeColor
         }
     }
     
@@ -116,9 +140,13 @@ struct WeekRow: View {
                         DayCell(
                             distance: dayData.distanceInKm,
                             date: dayData.date,
-                            dayTypeManager: dayTypeManager,
-                            settingsManager: settingsManager,
-                            distanceRange: distanceRange
+                            dayType: dayTypeManager.getDayType(for: dayData.date),
+                            distanceRange: distanceRange,
+                            useUniformShapes: useUniformShapes,
+                            dayColor: color(for: dayTypeManager.getDayType(for: dayData.date)),
+                            onSetDayType: { type in
+                                dayTypeManager.setDayType(for: dayData.date, type: type)
+                            }
                         )
                         .frame(maxWidth: .infinity)
                     } else {
@@ -138,24 +166,18 @@ struct WeekRow: View {
 struct DayCell: View {
     let distance: Double
     let date: Date
-    @ObservedObject var dayTypeManager: DayTypeManager
-    @ObservedObject var settingsManager: SettingsManager
+    let dayType: DayType
     let distanceRange: (min: Double, max: Double)
+    let useUniformShapes: Bool
+    let dayColor: Color
+    let onSetDayType: (DayType) -> Void
 
     private let shapeSize: CGFloat = 40
 
     // MARK: Computed Properties
 
-    private var isToday: Bool {
-        Calendar.current.isDateInToday(date)
-    }
-
     private var isFuture: Bool {
         date > Date()
-    }
-
-    private var dayType: DayType {
-        dayTypeManager.getDayType(for: date)
     }
 
     private var colorIntensity: Double {
@@ -165,7 +187,7 @@ struct DayCell: View {
     }
 
     private var shapeColor: Color {
-        settingsManager.color(for: dayType).opacity(colorIntensity)
+        dayColor.opacity(colorIntensity)
     }
 
     private var distanceText: String {
@@ -181,13 +203,12 @@ struct DayCell: View {
     var body: some View {
         ZStack {
             if isFuture {
-                // Future days: empty white
                 Color.clear
             } else if distance > 0 {
                 ZStack {
                     // Background shape
                     Group {
-                        if settingsManager.useUniformShapes {
+                        if useUniformShapes {
                             RoundedRectangle(cornerRadius: 8)
                                 .fill(shapeColor)
                                 .frame(width: shapeSize, height: shapeSize)
@@ -229,7 +250,7 @@ struct DayCell: View {
                 ForEach(DayType.allCases, id: \.self) { type in
                     Button {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                            dayTypeManager.setDayType(for: date, type: type)
+                            onSetDayType(type)
                         }
                     } label: {
                         Label(type.displayName, systemImage: symbolName(for: type))
