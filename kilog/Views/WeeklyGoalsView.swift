@@ -103,7 +103,7 @@ struct WeeklyGoalsView: View {
             }
             
             Section {
-                Text("Set weekly distance goals for each week. Goals will appear as gray diamonds on your mileage chart.")
+                Text("Set weekly distance goals for each week. Goals will appear as diamonds on your mileage chart.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .listRowBackground(Color(white: 0.18))
