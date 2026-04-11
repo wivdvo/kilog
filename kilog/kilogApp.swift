@@ -14,7 +14,9 @@ struct kilogApp: App {
     @StateObject private var weeklyGoalManager = WeeklyGoalManager()
     @StateObject private var settingsManager = SettingsManager()
     @StateObject private var raceManager = RaceManager()
-    
+    @StateObject private var backupManager = BackupManager()
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some Scene {
         WindowGroup {
             MainTabView(
@@ -22,13 +24,24 @@ struct kilogApp: App {
                 dayTypeManager: dayTypeManager,
                 weeklyGoalManager: weeklyGoalManager,
                 settingsManager: settingsManager,
-                raceManager: raceManager
+                raceManager: raceManager,
+                backupManager: backupManager
             )
             .preferredColorScheme(.dark)
             .onChange(of: settingsManager.includeHiking) { _, newValue in
                 healthKitManager.includeHiking = newValue
                 Task {
                     await healthKitManager.refreshData()
+                }
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .background && backupManager.isBackupEnabled {
+                    backupManager.performBackup(
+                        dayTypeManager: dayTypeManager,
+                        weeklyGoalManager: weeklyGoalManager,
+                        raceManager: raceManager,
+                        settingsManager: settingsManager
+                    )
                 }
             }
             .task {

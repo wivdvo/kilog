@@ -46,27 +46,55 @@ struct RaceView: View {
                     )
                 } else {
                     List {
-                        ForEach(raceManager.races) { race in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(race.name)
-                                        .font(.body)
-                                    Text(race.date, style: .date)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
+                        let upcoming = raceManager.upcomingRaces.sorted { $0.date < $1.date }
+                        let past = raceManager.pastRaces.sorted { $0.date > $1.date }
+
+                        if !upcoming.isEmpty {
+                            Section("Upcoming") {
+                                ForEach(upcoming) { race in
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(race.name)
+                                                .font(.body)
+                                            Text(race.date, style: .date)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Text(countdownText(for: race))
+                                            .font(.subheadline)
+                                            .foregroundStyle(.blue)
+                                    }
+                                    .listRowBackground(Color(white: 0.18))
                                 }
-                                
-                                Spacer()
-                                
-                                Text(countdownText(for: race))
-                                    .font(.subheadline)
-                                    .foregroundStyle(.blue)
+                                .onDelete { indexSet in
+                                    for index in indexSet {
+                                        raceManager.removeRace(upcoming[index])
+                                    }
+                                }
                             }
-                            .listRowBackground(Color(white: 0.18))
                         }
-                        .onDelete { indexSet in
-                            for index in indexSet {
-                                raceManager.removeRace(raceManager.races[index])
+
+                        if !past.isEmpty {
+                            Section("Past") {
+                                ForEach(past) { race in
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(race.name)
+                                                .font(.body)
+                                            Text(race.date, style: .date)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                    }
+                                    .listRowBackground(Color(white: 0.18))
+                                }
+                                .onDelete { indexSet in
+                                    for index in indexSet {
+                                        raceManager.removeRace(past[index])
+                                    }
+                                }
                             }
                         }
                     }

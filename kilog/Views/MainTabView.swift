@@ -13,6 +13,7 @@ struct MainTabView: View {
     @ObservedObject var weeklyGoalManager: WeeklyGoalManager
     @ObservedObject var settingsManager: SettingsManager
     @ObservedObject var raceManager: RaceManager
+    @ObservedObject var backupManager: BackupManager
     @State private var selectedTab = 0
     
     var body: some View {
@@ -42,7 +43,13 @@ struct MainTabView: View {
             }
             
             Tab("Settings", systemImage: "gearshape", value: 3) {
-                SettingsView(settingsManager: settingsManager)
+                SettingsView(
+                    settingsManager: settingsManager,
+                    backupManager: backupManager,
+                    dayTypeManager: dayTypeManager,
+                    weeklyGoalManager: weeklyGoalManager,
+                    raceManager: raceManager
+                )
             }
         }
         .tabViewStyle(.sidebarAdaptable)
@@ -58,7 +65,8 @@ struct MainTabView: View {
         dayTypeManager: DayTypeManager(),
         weeklyGoalManager: WeeklyGoalManager(),
         settingsManager: SettingsManager(),
-        raceManager: RaceManager()
+        raceManager: RaceManager(),
+        backupManager: BackupManager()
     )
     .preferredColorScheme(.dark)
 }

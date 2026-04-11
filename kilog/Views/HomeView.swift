@@ -77,6 +77,20 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    if settingsManager.useLargeTitle {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("kilog")
+                                .font(.largeTitle)
+                                .bold()
+                            Spacer()
+                            if let race = raceManager.soonestUpcomingRace {
+                                Text(raceCountdownText(days: raceManager.daysUntil(race)))
+                                    .font(.title2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+
                     if healthKitManager.isAuthorized {
                         // Goal Setting Banner
                         if shouldShowGoalBanner {
@@ -114,23 +128,25 @@ struct HomeView: View {
                 .padding()
             }
             .background(Color(white: 0.12))
-            .navigationTitle("kilog")
+            .navigationTitle(settingsManager.useLargeTitle ? "" : "kilog")
             .toolbar {
-                ToolbarItem(placement: .principal) {
-                    if let race = raceManager.soonestUpcomingRace {
-                        HStack {
+                if !settingsManager.useLargeTitle {
+                    ToolbarItem(placement: .principal) {
+                        if let race = raceManager.soonestUpcomingRace {
+                            HStack {
+                                Text("kilog")
+                                    .font(.headline)
+
+                                Spacer()
+
+                                Text(raceCountdownText(days: raceManager.daysUntil(race)))
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } else {
                             Text("kilog")
                                 .font(.headline)
-                            
-                            Spacer()
-                            
-                            Text(raceCountdownText(days: raceManager.daysUntil(race)))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
                         }
-                    } else {
-                        Text("kilog")
-                            .font(.headline)
                     }
                 }
             }

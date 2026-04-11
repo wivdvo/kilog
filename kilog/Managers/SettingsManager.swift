@@ -45,6 +45,9 @@ class SettingsManager: ObservableObject {
     @Published var includeHiking: Bool = true {
         didSet { saveToUserDefaults() }
     }
+    @Published var useLargeTitle: Bool = false {
+        didSet { saveToUserDefaults() }
+    }
     
     private let chartLineColorKey = "settings_chartLineColor_v2"
     private let goalDotColorKey = "settings_goalDotColor"
@@ -54,6 +57,7 @@ class SettingsManager: ObservableObject {
     private let hikeColorKey = "settings_hikeColor_v2"
     private let useUniformShapesKey = "settings_useUniformShapes"
     private let includeHikingKey = "settings_includeHiking"
+    private let useLargeTitleKey = "settings_useLargeTitle"
     private var isLoading = false
     
     init() {
@@ -114,6 +118,7 @@ class SettingsManager: ObservableObject {
         let defaults = UserDefaults.standard
         defaults.set(useUniformShapes, forKey: useUniformShapesKey)
         defaults.set(includeHiking, forKey: includeHikingKey)
+        defaults.set(useLargeTitle, forKey: useLargeTitleKey)
     }
     
     private func loadFromUserDefaults() {
@@ -133,6 +138,9 @@ class SettingsManager: ObservableObject {
         }
         if defaults.object(forKey: includeHikingKey) != nil {
             includeHiking = defaults.bool(forKey: includeHikingKey)
+        }
+        if defaults.object(forKey: useLargeTitleKey) != nil {
+            useLargeTitle = defaults.bool(forKey: useLargeTitleKey)
         }
     }
 }

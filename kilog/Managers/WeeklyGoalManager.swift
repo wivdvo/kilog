@@ -16,6 +16,7 @@ class WeeklyGoalManager: ObservableObject {
     
     init() {
         loadFromUserDefaults()
+        cleanupOldGoals()
     }
     
     // MARK: Public API
@@ -35,6 +36,22 @@ class WeeklyGoalManager: ObservableObject {
         return weeklyGoals[key]
     }
     
+    // MARK: Cleanup
+
+    private func cleanupOldGoals() {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let oneYearAgo = Calendar.current.date(byAdding: .year, value: -1, to: Date()) else { return }
+        let before = weeklyGoals.count
+        weeklyGoals = weeklyGoals.filter { key, _ in
+            guard let date = formatter.date(from: key) else { return false }
+            return date >= oneYearAgo
+        }
+        if weeklyGoals.count != before {
+            saveToUserDefaults()
+        }
+    }
+
     // MARK: Persistence
     
     private func weekKey(for date: Date) -> String {

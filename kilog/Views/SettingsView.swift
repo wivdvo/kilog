@@ -4,12 +4,21 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - Settings View
 
 struct SettingsView: View {
     @ObservedObject var settingsManager: SettingsManager
-    
+    @ObservedObject var backupManager: BackupManager
+    @ObservedObject var dayTypeManager: DayTypeManager
+    @ObservedObject var weeklyGoalManager: WeeklyGoalManager
+    @ObservedObject var raceManager: RaceManager
+    @State private var showFolderPicker = false
+    @State private var showRestorePicker = false
+    @State private var showRestoreAlert = false
+    @State private var restoreError: String?
+
     var body: some View {
         NavigationStack {
             List {
@@ -32,6 +41,8 @@ struct SettingsView: View {
                 }
                 
                 Section {
+                    Toggle("Large Title", isOn: $settingsManager.useLargeTitle)
+                        .listRowBackground(Color(white: 0.18))
                     Toggle("Uniform Shapes", isOn: $settingsManager.useUniformShapes)
                         .listRowBackground(Color(white: 0.18))
                 } header: {
@@ -55,11 +66,160 @@ struct SettingsView: View {
                     }
                     .listRowBackground(Color(white: 0.18))
                 }
+
+                Section {
+                    if backupManager.isBackupEnabled {
+                        HStack {
+                            Text("Folder")
+                            Spacer()
+                            Text(backupManager.backupFolderName ?? "Unknown")
+                                .foregroundStyle(.secondary)
+                        }
+                        .listRowBackground(Color(white: 0.18))
+
+                        if let lastBackup = backupManager.lastBackupDate {
+                            HStack {
+                                Text("Last Backup")
+                                Spacer()
+                                Text(lastBackup, style: .relative)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .listRowBackground(Color(white: 0.18))
+                        }
+
+                        Button("Change Folder") {
+                            showFolderPicker = true
+                        }
+                        .listRowBackground(Color(white: 0.18))
+
+                        Button("Backup Now") {
+                            backupManager.performBackup(
+                                dayTypeManager: dayTypeManager,
+                                weeklyGoalManager: weeklyGoalManager,
+                                raceManager: raceManager,
+                                settingsManager: settingsManager
+                            )
+                        }
+                        .listRowBackground(Color(white: 0.18))
+
+                        Button("Disable Auto-Backup", role: .destructive) {
+                            backupManager.disableBackup()
+                        }
+                        .listRowBackground(Color(white: 0.18))
+                    } else {
+                        Button("Enable Auto-Backup") {
+                            showFolderPicker = true
+                        }
+                        .listRowBackground(Color(white: 0.18))
+                    }
+                } header: {
+                    Text("Backup")
+                } footer: {
+                    Text("Automatically backs up your data when you leave the app. Choose a folder in iCloud Drive or Files to keep backups safe.")
+                }
+
+                Section {
+                    Button("Restore from Backup") {
+                        showRestorePicker = true
+                    }
+                    .listRowBackground(Color(white: 0.18))
+                } footer: {
+                    Text("Select a kilog_backup.json file to restore your data.")
+                }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .scrollContentBackground(.hidden)
             .background(Color(white: 0.12))
+            .sheet(isPresented: $showFolderPicker) {
+                FolderPicker { url in
+                    if let url {
+                        backupManager.setBackupFolder(url: url)
+                    }
+                }
+            }
+            .sheet(isPresented: $showRestorePicker) {
+                RestoreFilePicker { url in
+                    if let url {
+                        do {
+                            try backupManager.restoreFromFile(
+                                url: url,
+                                dayTypeManager: dayTypeManager,
+                                weeklyGoalManager: weeklyGoalManager,
+                                raceManager: raceManager,
+                                settingsManager: settingsManager
+                            )
+                            restoreError = nil
+                        } catch {
+                            restoreError = error.localizedDescription
+                        }
+                        showRestoreAlert = true
+                    }
+                }
+            }
+            .alert("Restore", isPresented: $showRestoreAlert) {
+                Button("OK") {}
+            } message: {
+                if let error = restoreError {
+                    Text("Restore failed: \(error)")
+                } else {
+                    Text("Data restored successfully.")
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Folder Picker
+
+struct FolderPicker: UIViewControllerRepresentable {
+    var onPick: (URL?) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL?) -> Void
+        init(onPick: @escaping (URL?) -> Void) { self.onPick = onPick }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onPick(urls.first)
+        }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onPick(nil)
+        }
+    }
+}
+
+// MARK: - Restore File Picker
+
+struct RestoreFilePicker: UIViewControllerRepresentable {
+    var onPick: (URL?) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json])
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let onPick: (URL?) -> Void
+        init(onPick: @escaping (URL?) -> Void) { self.onPick = onPick }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onPick(urls.first)
+        }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onPick(nil)
         }
     }
 }

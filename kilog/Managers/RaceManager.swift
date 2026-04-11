@@ -31,17 +31,22 @@ class RaceManager: ObservableObject {
     
     init() {
         loadFromUserDefaults()
-        cleanupPastRaces()
     }
-    
+
     // MARK: Public API
-    
-    var soonestUpcomingRace: Race? {
+
+    var upcomingRaces: [Race] {
         let today = Calendar.current.startOfDay(for: Date())
-        return races
-            .filter { Calendar.current.startOfDay(for: $0.date) >= today }
-            .sorted { $0.date < $1.date }
-            .first
+        return races.filter { Calendar.current.startOfDay(for: $0.date) >= today }
+    }
+
+    var pastRaces: [Race] {
+        let today = Calendar.current.startOfDay(for: Date())
+        return races.filter { Calendar.current.startOfDay(for: $0.date) < today }
+    }
+
+    var soonestUpcomingRace: Race? {
+        upcomingRaces.sorted { $0.date < $1.date }.first
     }
     
     func addRace(name: String, date: Date) {
@@ -65,13 +70,8 @@ class RaceManager: ObservableObject {
         return components.day ?? 0
     }
     
-    func cleanupPastRaces() {
-        let today = Calendar.current.startOfDay(for: Date())
-        let before = races.count
-        races.removeAll { Calendar.current.startOfDay(for: $0.date) < today }
-        if races.count != before {
-            saveToUserDefaults()
-        }
+    func isPast(_ race: Race) -> Bool {
+        Calendar.current.startOfDay(for: race.date) < Calendar.current.startOfDay(for: Date())
     }
     
     // MARK: Persistence
