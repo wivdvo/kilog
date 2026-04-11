@@ -21,11 +21,11 @@ struct SettingsView: View {
                 }
                 
                 Section("Run Type Colors") {
-                    ColorPicker("Normal Run", selection: $settingsManager.normalRunColor, supportsOpacity: false)
-                        .listRowBackground(Color(white: 0.18))
-                    ColorPicker("Long Run", selection: $settingsManager.longRunColor, supportsOpacity: false)
+                    ColorPicker("Run", selection: $settingsManager.normalRunColor, supportsOpacity: false)
                         .listRowBackground(Color(white: 0.18))
                     ColorPicker("Workout", selection: $settingsManager.workoutColor, supportsOpacity: false)
+                        .listRowBackground(Color(white: 0.18))
+                    ColorPicker("Race", selection: $settingsManager.raceColor, supportsOpacity: false)
                         .listRowBackground(Color(white: 0.18))
                     ColorPicker("Hike", selection: $settingsManager.hikeColor, supportsOpacity: false)
                         .listRowBackground(Color(white: 0.18))
@@ -37,7 +37,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Display")
                 } footer: {
-                    Text("When on, all run types use circles instead of different shapes.")
+                    Text("When on, all run types use squares instead of different shapes.")
                 }
                 
                 Section {
@@ -47,6 +47,13 @@ struct SettingsView: View {
                     Text("Data Sources")
                 } footer: {
                     Text("When on, hiking distance is added to your running totals.")
+                }
+
+                Section {
+                    Button("Reset Colors to Default") {
+                        settingsManager.resetColors()
+                    }
+                    .listRowBackground(Color(white: 0.18))
                 }
             }
             .navigationTitle("Settings")

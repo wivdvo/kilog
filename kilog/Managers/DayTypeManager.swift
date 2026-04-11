@@ -10,15 +10,15 @@ import Combine
 
 enum DayType: String, CaseIterable {
     case normal
-    case long
     case workout
+    case race
     case hike
-    
+
     var displayName: String {
         switch self {
-        case .normal: return "Normal Run"
+        case .normal: return "Run"
         case .workout: return "Workout"
-        case .long: return "Long Run"
+        case .race: return "Race"
         case .hike: return "Hike"
         }
     }

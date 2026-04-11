@@ -11,13 +11,22 @@ struct WeeklyCalendarView: View {
     let dailyMileage: [DailyMileage]
     @ObservedObject var dayTypeManager: DayTypeManager
     @ObservedObject var settingsManager: SettingsManager
-    
+
     private let daysOfWeek = ["M", "T", "W", "T", "F", "S", "S"]
     private let numberOfWeeks = 16
+
+    private var distanceRange: (min: Double, max: Double) {
+        let activeDays = dailyMileage.filter { $0.distanceInKm > 0 }
+        guard let minDist = activeDays.map(\.distanceInKm).min(),
+              let maxDist = activeDays.map(\.distanceInKm).max() else {
+            return (0, 1)
+        }
+        return (minDist, max(maxDist, minDist + 0.1))
+    }
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Daily Log")
+            Text("Daily Distance")
                 .font(.title2)
                 .bold()
             
@@ -48,7 +57,8 @@ struct WeeklyCalendarView: View {
                             dailyMileage: dailyMileage,
                             weekOffset: weekOffset,
                             dayTypeManager: dayTypeManager,
-                            settingsManager: settingsManager
+                            settingsManager: settingsManager,
+                            distanceRange: distanceRange
                         )
                     }
                 }
@@ -64,6 +74,7 @@ struct WeekRow: View {
     let weekOffset: Int
     @ObservedObject var dayTypeManager: DayTypeManager
     @ObservedObject var settingsManager: SettingsManager
+    let distanceRange: (min: Double, max: Double)
     
     private var calendar: Calendar {
         var cal = Calendar.current
@@ -106,14 +117,14 @@ struct WeekRow: View {
                             distance: dayData.distanceInKm,
                             date: dayData.date,
                             dayTypeManager: dayTypeManager,
-                            settingsManager: settingsManager
+                            settingsManager: settingsManager,
+                            distanceRange: distanceRange
                         )
                         .frame(maxWidth: .infinity)
                     } else {
-                        Color(.systemGray6)
+                        Color.clear
                             .frame(maxWidth: .infinity)
                             .frame(height: 44)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
                     }
                 }
             }
@@ -129,31 +140,34 @@ struct DayCell: View {
     let date: Date
     @ObservedObject var dayTypeManager: DayTypeManager
     @ObservedObject var settingsManager: SettingsManager
-    
+    let distanceRange: (min: Double, max: Double)
+
+    private let shapeSize: CGFloat = 40
+
     // MARK: Computed Properties
-    
+
     private var isToday: Bool {
         Calendar.current.isDateInToday(date)
     }
-    
+
     private var isFuture: Bool {
         date > Date()
     }
-    
+
     private var dayType: DayType {
         dayTypeManager.getDayType(for: date)
     }
-    
-    private var shapeSize: CGFloat {
-        if distance == 0 || isFuture {
-            return 0
-        }
-        let minSize: CGFloat = 26
-        let maxSize: CGFloat = 46
-        let normalizedDistance = min(distance / 20.0, 1.0)
-        return minSize + (maxSize - minSize) * normalizedDistance
+
+    private var colorIntensity: Double {
+        let range = distanceRange.max - distanceRange.min
+        let normalizedDistance = (distance - distanceRange.min) / range
+        return 0.25 + 0.75 * min(max(normalizedDistance, 0.0), 1.0)
     }
-    
+
+    private var shapeColor: Color {
+        settingsManager.color(for: dayType).opacity(colorIntensity)
+    }
+
     private var distanceText: String {
         if distance >= 10 {
             return String(format: "%.0f", distance)
@@ -161,55 +175,52 @@ struct DayCell: View {
             return String(format: "%.1f", distance)
         }
     }
-    
+
     // MARK: Body
-    
+
     var body: some View {
         ZStack {
-            if distance > 0 && !isFuture {
+            if isFuture {
+                // Future days: empty white
+                Color.clear
+            } else if distance > 0 {
                 ZStack {
                     // Background shape
                     Group {
                         if settingsManager.useUniformShapes {
-                            Circle()
-                                .fill(settingsManager.color(for: dayType))
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(shapeColor)
                                 .frame(width: shapeSize, height: shapeSize)
                         } else {
                             switch dayType {
                             case .normal:
-                                Circle()
-                                    .fill(settingsManager.color(for: dayType))
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(shapeColor)
                                     .frame(width: shapeSize, height: shapeSize)
-                            case .workout:
+                            case .workout, .race:
                                 Hexagon()
-                                    .fill(settingsManager.color(for: dayType))
-                                    .frame(width: shapeSize, height: shapeSize)
-                            case .long:
-                                Circle()
-                                    .fill(settingsManager.color(for: dayType))
+                                    .fill(shapeColor)
                                     .frame(width: shapeSize, height: shapeSize)
                             case .hike:
-                                let hikeSize = shapeSize * 1
-                                Triangle()
-                                    .fill(settingsManager.color(for: dayType))
-                                    .frame(width: hikeSize, height: hikeSize)
-                                    .offset(y: -hikeSize * 0.06)
+                                Circle()
+                                    .fill(shapeColor)
+                                    .frame(width: shapeSize, height: shapeSize)
                             }
                         }
                     }
-                    
+
                     // Distance text
                     Text(distanceText)
-                        .font(.system(size: distance >= 10 ? 9 : 8, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.3), radius: 1, x: 0, y: 0.5)
                 }
                 .transition(.scale.combined(with: .opacity))
-            } else if distance == 0 && !isFuture {
-                // Rest day dot
-                Circle()
+            } else {
+                // Past day with no activity: gray square
+                RoundedRectangle(cornerRadius: 8)
                     .fill(Color(.systemGray4))
-                    .frame(width: 4, height: 4)
+                    .frame(width: shapeSize, height: shapeSize)
             }
         }
         .frame(height: 44)
@@ -229,15 +240,15 @@ struct DayCell: View {
             EmptyView()
         }
     }
-    
+
     // MARK: Helpers
-    
+
     private func symbolName(for type: DayType) -> String {
         switch type {
-        case .normal:  return "circle.fill"
+        case .normal:  return "square.fill"
         case .workout: return "hexagon.fill"
-        case .long:    return "circle.fill"
-        case .hike:    return "triangle.fill"
+        case .race:    return "hexagon.fill"
+        case .hike:    return "circle.fill"
         }
     }
 }
@@ -269,39 +280,3 @@ struct Hexagon: Shape {
     }
 }
 
-struct Triangle: Shape {
-    var cornerRadius: CGFloat = 3
-
-    func path(in rect: CGRect) -> Path {
-        let points = [
-            CGPoint(x: rect.midX, y: rect.minY),
-            CGPoint(x: rect.maxX, y: rect.maxY),
-            CGPoint(x: rect.minX, y: rect.maxY)
-        ]
-        var path = Path()
-        for i in 0..<3 {
-            let prev = points[(i + 2) % 3]
-            let curr = points[i]
-            let next = points[(i + 1) % 3]
-
-            let v1 = CGPoint(x: prev.x - curr.x, y: prev.y - curr.y)
-            let v2 = CGPoint(x: next.x - curr.x, y: next.y - curr.y)
-            let len1 = hypot(v1.x, v1.y)
-            let len2 = hypot(v2.x, v2.y)
-            let n1 = CGPoint(x: v1.x / len1, y: v1.y / len1)
-            let n2 = CGPoint(x: v2.x / len2, y: v2.y / len2)
-
-            let p1 = CGPoint(x: curr.x + n1.x * cornerRadius, y: curr.y + n1.y * cornerRadius)
-            let p2 = CGPoint(x: curr.x + n2.x * cornerRadius, y: curr.y + n2.y * cornerRadius)
-
-            if i == 0 {
-                path.move(to: p1)
-            } else {
-                path.addLine(to: p1)
-            }
-            path.addQuadCurve(to: p2, control: curr)
-        }
-        path.closeSubpath()
-        return path
-    }
-}
