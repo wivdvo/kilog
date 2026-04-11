@@ -11,6 +11,7 @@ import Combine
 struct BackupData: Codable {
     var dayTypes: [String: String]
     var weeklyGoals: [String: Double]
+    var completedWeeks: [String]?
     var races: [Race]
     var settings: BackupSettings
     var backupDate: Date
@@ -86,6 +87,7 @@ class BackupManager: ObservableObject {
         let backup = BackupData(
             dayTypes: dayTypeManager.dayTypes.mapValues { $0.rawValue },
             weeklyGoals: weeklyGoalManager.weeklyGoals,
+            completedWeeks: Array(weeklyGoalManager.completedWeeks),
             races: raceManager.races,
             settings: BackupData.BackupSettings(
                 chartLineColor: resolveColor(settingsManager.chartLineColor),
@@ -148,6 +150,11 @@ class BackupManager: ObservableObject {
             if let date = formatter.date(from: key) {
                 weeklyGoalManager.setGoal(for: date, goal: value)
             }
+        }
+
+        // Restore completed weeks
+        if let weeks = backup.completedWeeks {
+            weeklyGoalManager.restoreCompletedWeeks(weeks)
         }
 
         // Restore races

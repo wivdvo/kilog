@@ -75,6 +75,34 @@ struct WeeklyGoalsView: View {
     var body: some View {
         List {
             Section {
+                HStack(spacing: 16) {
+                    VStack(spacing: 4) {
+                        Text("\(goalManager.currentStreak)")
+                            .font(.system(size: 34, weight: .bold, design: .rounded))
+                            .foregroundStyle(.orange)
+                        Text("Current")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    
+                    VStack(spacing: 4) {
+                        Text("\(goalManager.longestStreak)")
+                            .font(.system(size: 34, weight: .bold, design: .rounded))
+                            .foregroundStyle(.orange.opacity(0.7))
+                        Text("Longest")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .padding(.vertical, 8)
+                .listRowBackground(Color(white: 0.18))
+            } header: {
+                Text("Goal Streak (weeks)")
+            }
+            
+            Section {
                 Text("Set weekly distance goals for each week. Goals will appear as gray diamonds on your mileage chart.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -103,8 +131,12 @@ struct WeeklyGoalsView: View {
         }
         .navigationTitle("Weekly Goals")
         .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.immediately)
         .scrollContentBackground(.hidden)
         .background(Color(white: 0.12))
+        .onTapGesture {
+            focusedField = nil
+        }
         .toolbar {
             if showDoneButton {
                 ToolbarItem(placement: .confirmationAction) {
@@ -118,6 +150,7 @@ struct WeeklyGoalsView: View {
         }
         .onAppear {
             setupWeeks()
+            goalManager.assessCompletedWeeks(weeklyMileage: weeklyMileage)
         }
     }
 }

@@ -11,8 +11,10 @@ import Combine
 @MainActor
 class WeeklyGoalManager: ObservableObject {
     @Published private(set) var weeklyGoals: [String: Double] = [:]
+    @Published private(set) var completedWeeks: Set<String> = []
     
     private let userDefaultsKey = "weeklyGoals"
+    private let completedWeeksKey = "completedWeeks"
     
     init() {
         loadFromUserDefaults()
@@ -34,6 +36,113 @@ class WeeklyGoalManager: ObservableObject {
     func getGoal(for date: Date) -> Double? {
         let key = weekKey(for: date)
         return weeklyGoals[key]
+    }
+    
+    func restoreCompletedWeeks(_ weeks: [String]) {
+        completedWeeks = Set(weeks)
+        saveCompletedWeeks()
+    }
+    
+    // MARK: Streak
+    
+    /// Assess completed weeks based on actual mileage vs goals.
+    /// Call this whenever weekly mileage data updates.
+    func assessCompletedWeeks(weeklyMileage: [WeeklyMileage]) {
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        
+        // Only assess weeks that have ended (not the current week)
+        let now = Date()
+        var changed = false
+        
+        for week in weeklyMileage {
+            guard week.weekEndDate <= now else { continue }
+            let key = weekKey(for: week.weekStartDate)
+            guard let goal = weeklyGoals[key] else { continue }
+            
+            let achieved = week.distanceInKm >= goal
+            if achieved && !completedWeeks.contains(key) {
+                completedWeeks.insert(key)
+                changed = true
+            } else if !achieved && completedWeeks.contains(key) {
+                completedWeeks.remove(key)
+                changed = true
+            }
+        }
+        
+        if changed {
+            saveCompletedWeeks()
+        }
+    }
+    
+    /// Current streak: number of consecutive completed weeks ending at the most recent past week.
+    var currentStreak: Int {
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        
+        guard let currentWeekStart = calendar.dateInterval(of: .weekOfYear, for: Date())?.start else {
+            return 0
+        }
+        
+        var streak = 0
+        // Start from the week before the current week and go backwards
+        var checkDate = calendar.date(byAdding: .weekOfYear, value: -1, to: currentWeekStart)!
+        
+        while true {
+            let key = formatter.string(from: checkDate)
+            // Only count weeks that had a goal set
+            if weeklyGoals[key] != nil {
+                if completedWeeks.contains(key) {
+                    streak += 1
+                } else {
+                    break
+                }
+            } else {
+                // No goal set for this week — skip it (don't break the streak)
+                // But stop if we go back more than a year
+                if let oneYearAgo = calendar.date(byAdding: .year, value: -1, to: Date()),
+                   checkDate < oneYearAgo {
+                    break
+                }
+            }
+            checkDate = calendar.date(byAdding: .weekOfYear, value: -1, to: checkDate)!
+        }
+        
+        return streak
+    }
+    
+    /// Longest streak ever achieved.
+    var longestStreak: Int {
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        
+        // Get all week keys that had goals, sorted chronologically
+        let sortedGoalWeeks = weeklyGoals.keys.sorted()
+        guard !sortedGoalWeeks.isEmpty else { return 0 }
+        
+        var longest = 0
+        var current = 0
+        
+        for key in sortedGoalWeeks {
+            if completedWeeks.contains(key) {
+                current += 1
+                longest = max(longest, current)
+            } else {
+                current = 0
+            }
+        }
+        
+        return longest
+    }
+    
+    private func saveCompletedWeeks() {
+        UserDefaults.standard.set(Array(completedWeeks), forKey: completedWeeksKey)
     }
     
     // MARK: Cleanup
@@ -72,9 +181,11 @@ class WeeklyGoalManager: ObservableObject {
     }
     
     private func loadFromUserDefaults() {
-        guard let dict = UserDefaults.standard.dictionary(forKey: userDefaultsKey) as? [String: Double] else {
-            return
+        if let dict = UserDefaults.standard.dictionary(forKey: userDefaultsKey) as? [String: Double] {
+            weeklyGoals = dict
         }
-        weeklyGoals = dict
+        if let arr = UserDefaults.standard.stringArray(forKey: completedWeeksKey) {
+            completedWeeks = Set(arr)
+        }
     }
 }
