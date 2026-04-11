@@ -52,6 +52,7 @@ struct MainTabView: View {
                 )
             }
         }
+        .tint(settingsManager.chartLineColor)
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
     }
