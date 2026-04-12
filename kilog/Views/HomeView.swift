@@ -111,8 +111,8 @@ struct HomeView: View {
                             selectedWeek: selectedWeek
                         )
                         
-                        // Weekly Calendar View
-                        WeeklyCalendarView(
+                        // Daily Distance View
+                        DailyDistanceView(
                             dailyMileage: healthKitManager.dailyMileage,
                             dayTypeManager: dayTypeManager,
                             settingsManager: settingsManager
@@ -198,21 +198,21 @@ private struct WeeklyDistanceChart: View {
                             y: .value("Distance", week.distanceInKm),
                             series: .value("Type", "Actual")
                         )
-                        .foregroundStyle(settingsManager.chartLineColor)
+                        .foregroundStyle(settingsManager.primaryColor)
                         .lineStyle(StrokeStyle(lineWidth: 3))
                         
                         PointMark(
                             x: .value("Week", week.weekStartDate),
                             y: .value("Distance", week.distanceInKm)
                         )
-                        .foregroundStyle(settingsManager.chartLineColor)
+                        .foregroundStyle(settingsManager.primaryColor)
                         .symbolSize(selectedWeek?.id == week.id ? 100 : 50)
                     }
                     
                     // Selection indicator
                     if let selectedWeek = selectedWeek {
                         RuleMark(x: .value("Selected", selectedWeek.weekStartDate))
-                            .foregroundStyle(settingsManager.chartLineColor.opacity(0.3))
+                            .foregroundStyle(settingsManager.primaryColor.opacity(0.3))
                             .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 5]))
                     }
                 }

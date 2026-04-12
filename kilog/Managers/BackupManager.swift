@@ -17,9 +17,8 @@ struct BackupData: Codable {
     var backupDate: Date
 
     struct BackupSettings: Codable {
-        var chartLineColor: [Float]
+        var primaryColor: [Float]
         var goalDotColor: [Float]
-        var normalRunColor: [Float]
         var workoutColor: [Float]
         var raceColor: [Float]
         var hikeColor: [Float]
@@ -90,9 +89,8 @@ class BackupManager: ObservableObject {
             completedWeeks: Array(weeklyGoalManager.completedWeeks),
             races: raceManager.races,
             settings: BackupData.BackupSettings(
-                chartLineColor: resolveColor(settingsManager.chartLineColor),
+                primaryColor: resolveColor(settingsManager.primaryColor),
                 goalDotColor: resolveColor(settingsManager.goalDotColor),
-                normalRunColor: resolveColor(settingsManager.normalRunColor),
                 workoutColor: resolveColor(settingsManager.workoutColor),
                 raceColor: resolveColor(settingsManager.raceColor),
                 hikeColor: resolveColor(settingsManager.hikeColor),
@@ -164,9 +162,8 @@ class BackupManager: ObservableObject {
 
         // Restore settings
         let s = backup.settings
-        settingsManager.chartLineColor = colorFromComponents(s.chartLineColor)
+        settingsManager.primaryColor = colorFromComponents(s.primaryColor)
         settingsManager.goalDotColor = colorFromComponents(s.goalDotColor)
-        settingsManager.normalRunColor = colorFromComponents(s.normalRunColor)
         settingsManager.workoutColor = colorFromComponents(s.workoutColor)
         settingsManager.raceColor = colorFromComponents(s.raceColor)
         settingsManager.hikeColor = colorFromComponents(s.hikeColor)

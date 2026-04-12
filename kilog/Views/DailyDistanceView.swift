@@ -1,13 +1,13 @@
 //
-//  WeeklyCalendarView.swift
+//  DailyDistanceView.swift
 //  kilog
 //
 
 import SwiftUI
 
-// MARK: - Weekly Calendar View
+// MARK: - Daily Distance View
 
-struct WeeklyCalendarView: View {
+struct DailyDistanceView: View {
     let dailyMileage: [DailyMileage]
     @ObservedObject var dayTypeManager: DayTypeManager
     @ObservedObject var settingsManager: SettingsManager
@@ -44,7 +44,7 @@ struct WeeklyCalendarView: View {
                 let range = distanceRange
                 let grouped = mileageByWeek
                 let useUniform = settingsManager.useUniformShapes
-                let normalColor = settingsManager.normalRunColor
+                let normalColor = settingsManager.primaryColor
                 let workoutCol = settingsManager.workoutColor
                 let raceCol = settingsManager.raceColor
                 let hikeCol = settingsManager.hikeColor
@@ -72,7 +72,7 @@ struct WeeklyCalendarView: View {
                             dayTypeManager: dayTypeManager,
                             distanceRange: range,
                             useUniformShapes: useUniform,
-                            normalRunColor: normalColor,
+                            primaryColor: normalColor,
                             workoutColor: workoutCol,
                             raceColor: raceCol,
                             hikeColor: hikeCol
@@ -98,7 +98,7 @@ struct WeekRow: View {
     @ObservedObject var dayTypeManager: DayTypeManager
     let distanceRange: (min: Double, max: Double)
     let useUniformShapes: Bool
-    let normalRunColor: Color
+    let primaryColor: Color
     let workoutColor: Color
     let raceColor: Color
     let hikeColor: Color
@@ -118,7 +118,7 @@ struct WeekRow: View {
 
     private func color(for dayType: DayType) -> Color {
         switch dayType {
-        case .normal:  return normalRunColor
+        case .normal:  return primaryColor
         case .workout: return workoutColor
         case .race:    return raceColor
         case .hike:    return hikeColor
@@ -172,7 +172,7 @@ struct DayCell: View {
     let dayColor: Color
     let onSetDayType: (DayType) -> Void
 
-    private let shapeSize: CGFloat = 40
+    private let shapeSize: CGFloat = 42
 
     // MARK: Computed Properties
 
