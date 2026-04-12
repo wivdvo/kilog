@@ -31,6 +31,13 @@ struct WeeklyGoalsView: View {
         return formatter.string(from: date)
     }
     
+    private func isWeekEditable(_ week: WeeklyMileage) -> Bool {
+        guard let currentWeekStart = calendar.dateInterval(of: .weekOfYear, for: Date())?.start else {
+            return false
+        }
+        return week.weekStartDate >= currentWeekStart
+    }
+
     private func saveAllPendingEdits() {
         for (weekKey, text) in editingGoals {
             let allWeeks = allWeeksForGoalSetting
@@ -51,22 +58,27 @@ struct WeeklyGoalsView: View {
     
     private func setupWeeks() {
         var weeks = weeklyMileage
-        
-        if let lastWeek = weeklyMileage.last {
-            var cal = Calendar.current
-            cal.firstWeekday = 2 // Monday
-            
-            if let nextWeekStart = cal.date(byAdding: .weekOfYear, value: 1, to: lastWeek.weekStartDate),
-               let nextWeekEnd = cal.date(byAdding: .day, value: 7, to: nextWeekStart) {
-                let nextWeek = WeeklyMileage(
-                    weekStartDate: nextWeekStart,
-                    weekEndDate: nextWeekEnd,
+
+        // Add future weeks (up to 4 weeks ahead from current week)
+        var cal = Calendar.current
+        cal.firstWeekday = 2 // Monday
+
+        if let currentWeekStart = cal.dateInterval(of: .weekOfYear, for: Date())?.start {
+            let lastExistingStart = weeklyMileage.last?.weekStartDate ?? currentWeekStart
+
+            for i in 1...4 {
+                guard let futureStart = cal.date(byAdding: .weekOfYear, value: i, to: currentWeekStart),
+                      let futureEnd = cal.date(byAdding: .day, value: 7, to: futureStart),
+                      futureStart > lastExistingStart else { continue }
+
+                weeks.append(WeeklyMileage(
+                    weekStartDate: futureStart,
+                    weekEndDate: futureEnd,
                     distanceInKm: 0
-                )
-                weeks.append(nextWeek)
+                ))
             }
         }
-        
+
         allWeeksForGoalSetting = weeks
     }
     
@@ -116,7 +128,8 @@ struct WeeklyGoalsView: View {
                         goalManager: goalManager,
                         editingGoals: $editingGoals,
                         focusedField: $focusedField,
-                        isNextWeek: week.weekStartDate > Date()
+                        isFutureWeek: week.weekStartDate > Date(),
+                        isEditable: isWeekEditable(week)
                     )
                     .listRowBackground(Color(white: 0.18))
                 }
@@ -162,7 +175,8 @@ struct WeekGoalRow: View {
     @ObservedObject var goalManager: WeeklyGoalManager
     @Binding var editingGoals: [String: String]
     var focusedField: FocusState<String?>.Binding
-    var isNextWeek: Bool = false
+    var isFutureWeek: Bool = false
+    var isEditable: Bool = true
     
     // MARK: Computed Properties
     
@@ -201,46 +215,57 @@ struct WeekGoalRow: View {
     
     // MARK: Body
     
+    private var isGoalAchieved: Bool {
+        !isEditable && currentGoal != nil && goalManager.completedWeeks.contains(weekKey)
+    }
+
     var body: some View {
         HStack {
+            if isGoalAchieved {
+                Image(systemName: "checkmark.circle")
+                    .foregroundStyle(.tint)
+            }
+
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    if isNextWeek {
-                        Text(week.weekRangeLabel + " (Next Week)")
-                            .font(.body)
-                    }
-                    else {
-                        Text(week.weekRangeLabel)
-                            .font(.body)
-                    }
-                }
-                
-                if !isNextWeek {
+                Text(week.weekRangeLabel)
+                    .font(.body)
+
+                if !isFutureWeek {
                     Text(String(format: "Actual: %.1f km", week.distanceInKm))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text("Not started yet")
+                    Text("Upcoming")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             
-            TextField("Goal", text: goalText)
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 100)
-                .focused(focusedField, equals: weekKey)
-                .onChange(of: focusedField.wrappedValue) { oldValue, newValue in
-                    if oldValue == weekKey && newValue != weekKey {
+            if isEditable {
+                TextField("Goal", text: goalText)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 100)
+                    .focused(focusedField, equals: weekKey)
+                    .onChange(of: focusedField.wrappedValue) { oldValue, newValue in
+                        if oldValue == weekKey && newValue != weekKey {
+                            saveGoal()
+                        }
+                    }
+                    .onSubmit {
                         saveGoal()
                     }
-                }
-                .onSubmit {
-                    saveGoal()
-                }
+            } else if let goal = currentGoal {
+                Text(String(format: "%.1f", goal))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 100, alignment: .trailing)
+            } else {
+                Text("—")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 100, alignment: .trailing)
+            }
         }
     }
     

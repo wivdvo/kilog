@@ -150,11 +150,11 @@ class WeeklyGoalManager: ObservableObject {
     private func cleanupOldGoals() {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
-        guard let oneYearAgo = Calendar.current.date(byAdding: .year, value: -1, to: Date()) else { return }
+        guard let cutoff = Calendar.current.date(byAdding: .weekOfYear, value: -16, to: Date()) else { return }
         let before = weeklyGoals.count
         weeklyGoals = weeklyGoals.filter { key, _ in
             guard let date = formatter.date(from: key) else { return false }
-            return date >= oneYearAgo
+            return date >= cutoff
         }
         if weeklyGoals.count != before {
             saveToUserDefaults()

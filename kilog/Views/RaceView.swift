@@ -37,70 +37,69 @@ struct RaceView: View {
     
     var body: some View {
         NavigationStack {
-            Group {
-                if raceManager.races.isEmpty {
-                    ContentUnavailableView(
-                        "No Races",
-                        systemImage: "flag.fill",
-                        description: Text("Add an upcoming race to track your countdown.")
-                    )
-                } else {
-                    List {
-                        let upcoming = raceManager.upcomingRaces.sorted { $0.date < $1.date }
-                        let past = raceManager.pastRaces.sorted { $0.date > $1.date }
+            List {
+                Section {
+                    NavigationLink {
+                        PaceCalculatorView()
+                    } label: {
+                        Label("Pace Calculator", systemImage: "stopwatch")
+                    }
+                    .listRowBackground(Color(white: 0.18))
+                }
 
-                        if !upcoming.isEmpty {
-                            Section("Upcoming") {
-                                ForEach(upcoming) { race in
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(race.name)
-                                                .font(.body)
-                                            Text(race.date, style: .date)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                        Spacer()
-                                        Text(countdownText(for: race))
-                                            .font(.subheadline)
-                                            .foregroundStyle(.blue)
-                                    }
-                                    .listRowBackground(Color(white: 0.18))
+                let upcoming = raceManager.upcomingRaces.sorted { $0.date < $1.date }
+                let past = raceManager.pastRaces.sorted { $0.date > $1.date }
+
+                if !upcoming.isEmpty {
+                    Section("Upcoming") {
+                        ForEach(upcoming) { race in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(race.name)
+                                        .font(.body)
+                                    Text(race.date, style: .date)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
-                                .onDelete { indexSet in
-                                    for index in indexSet {
-                                        raceManager.removeRace(upcoming[index])
-                                    }
-                                }
+                                Spacer()
+                                Text(countdownText(for: race))
+                                    .font(.subheadline)
+                                    .foregroundStyle(.blue)
                             }
+                            .listRowBackground(Color(white: 0.18))
                         }
-
-                        if !past.isEmpty {
-                            Section("Past") {
-                                ForEach(past) { race in
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(race.name)
-                                                .font(.body)
-                                            Text(race.date, style: .date)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                        }
-                                        Spacer()
-                                    }
-                                    .listRowBackground(Color(white: 0.18))
-                                }
-                                .onDelete { indexSet in
-                                    for index in indexSet {
-                                        raceManager.removeRace(past[index])
-                                    }
-                                }
+                        .onDelete { indexSet in
+                            for index in indexSet {
+                                raceManager.removeRace(upcoming[index])
                             }
                         }
                     }
-                    .scrollContentBackground(.hidden)
+                }
+
+                if !past.isEmpty {
+                    Section("Past") {
+                        ForEach(past) { race in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(race.name)
+                                        .font(.body)
+                                    Text(race.date, style: .date)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                            .listRowBackground(Color(white: 0.18))
+                        }
+                        .onDelete { indexSet in
+                            for index in indexSet {
+                                raceManager.removeRace(past[index])
+                            }
+                        }
+                    }
                 }
             }
+            .scrollContentBackground(.hidden)
             .navigationTitle("Races")
             .navigationBarTitleDisplayMode(.inline)
             .background(Color(white: 0.12))
@@ -117,6 +116,219 @@ struct RaceView: View {
             .sheet(isPresented: $showingAddRace) {
                 AddRaceView(raceManager: raceManager, isPresented: $showingAddRace)
             }
+        }
+    }
+}
+
+// MARK: - Add Race View
+
+// MARK: - Pace Calculator View
+
+struct PaceCalculatorView: View {
+    enum RaceDistance: Hashable {
+        case fiveK
+        case tenK
+        case halfMarathon
+        case marathon
+        case custom(Double)
+
+        var distanceKm: Double {
+            switch self {
+            case .fiveK: return 5.0
+            case .tenK: return 10.0
+            case .halfMarathon: return 21.0975
+            case .marathon: return 42.195
+            case .custom(let km): return km
+            }
+        }
+
+        var label: String {
+            switch self {
+            case .fiveK: return "5 km"
+            case .tenK: return "10 km"
+            case .halfMarathon: return "Half Marathon"
+            case .marathon: return "Marathon"
+            case .custom(let km):
+                let formatted = km.truncatingRemainder(dividingBy: 1) == 0
+                    ? String(format: "%.0f", km)
+                    : String(format: "%.2f", km)
+                return "\(formatted) km"
+            }
+        }
+    }
+
+    @State private var selectedDistance: RaceDistance = .fiveK
+    @State private var customDistances: [Double] = []
+    @State private var showingCustomInput = false
+    @State private var customDistanceText = ""
+
+    // Input fields
+    @State private var hours = ""
+    @State private var minutes = ""
+    @State private var seconds = ""
+
+    // false = pace -> time, true = time -> pace
+    @State private var isReversed = false
+
+    private var allDistances: [RaceDistance] {
+        var distances: [RaceDistance] = [.fiveK, .tenK, .halfMarathon, .marathon]
+        for d in customDistances {
+            distances.append(.custom(d))
+        }
+        return distances
+    }
+
+    private var placeholderText: String {
+        isReversed ? "--:-- /km" : "--:--:--"
+    }
+
+    private func clampField(_ value: inout String, max: Int) {
+        let filtered = String(value.prefix(3)).filter { $0.isNumber }
+        if let num = Int(filtered), num > max {
+            value = String(max)
+        } else {
+            value = filtered
+        }
+    }
+
+    private var resultText: String {
+        let distance = selectedDistance.distanceKm
+
+        if isReversed {
+            let h = min(Int(hours) ?? 0, 999)
+            let m = min(Int(minutes) ?? 0, 59)
+            let s = min(Int(seconds) ?? 0, 59)
+            guard h > 0 || m > 0 || s > 0 else { return placeholderText }
+            let totalInputSeconds = Double(h) * 3600 + Double(m) * 60 + Double(s)
+            let paceSeconds = totalInputSeconds / distance
+            let paceMin = Int(paceSeconds) / 60
+            let paceSec = Int(paceSeconds) % 60
+            return String(format: "%d:%02d /km", paceMin, paceSec)
+        } else {
+            let m = min(Int(minutes) ?? 0, 59)
+            let s = min(Int(seconds) ?? 0, 59)
+            guard m > 0 || s > 0 else { return placeholderText }
+            let totalSeconds = (Double(m) * 60.0 + Double(s)) * distance
+            let hrs = Int(totalSeconds) / 3600
+            let mins = (Int(totalSeconds) % 3600) / 60
+            let secs = Int(totalSeconds) % 60
+            if hrs > 0 {
+                return String(format: "%d:%02d:%02d", hrs, mins, secs)
+            } else {
+                return String(format: "%d:%02d", mins, secs)
+            }
+        }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Distance", selection: $selectedDistance) {
+                    ForEach(allDistances, id: \.self) { distance in
+                        Text(distance.label).tag(distance)
+                    }
+                }
+                .listRowBackground(Color(white: 0.18))
+
+                Button("Add Custom Distance...") {
+                    customDistanceText = ""
+                    showingCustomInput = true
+                }
+                .listRowBackground(Color(white: 0.18))
+            }
+
+            Section {
+                HStack(spacing: 16) {
+                    // Input side
+                    VStack(spacing: 8) {
+                        Text(isReversed ? "Time" : "Pace")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            if isReversed {
+                                TextField("h", text: $hours)
+                                    .keyboardType(.numberPad)
+                                    .multilineTextAlignment(.center)
+                                    .frame(width: 40)
+                                    .padding(8)
+                                    .background(Color(white: 0.22))
+                                    .cornerRadius(8)
+                                    .onChange(of: hours) { _, _ in clampField(&hours, max: 999) }
+                                Text(":")
+                                    .foregroundStyle(.secondary)
+                            }
+                            TextField("min", text: $minutes)
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.center)
+                                .frame(width: 40)
+                                .padding(8)
+                                .background(Color(white: 0.22))
+                                .cornerRadius(8)
+                                .onChange(of: minutes) { _, _ in clampField(&minutes, max: 59) }
+                            Text(":")
+                                .foregroundStyle(.secondary)
+                            TextField("sec", text: $seconds)
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.center)
+                                .frame(width: 40)
+                                .padding(8)
+                                .background(Color(white: 0.22))
+                                .cornerRadius(8)
+                                .onChange(of: seconds) { _, _ in clampField(&seconds, max: 59) }
+                        }
+                        if !isReversed {
+                            Text("/km")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    // Swap button
+                    Button {
+                        withAnimation {
+                            isReversed.toggle()
+                            hours = ""
+                            minutes = ""
+                            seconds = ""
+                        }
+                    } label: {
+                        Image(systemName: "arrow.left.arrow.right")
+                            .font(.title3)
+                            .foregroundStyle(.blue)
+                    }
+                    .buttonStyle(.plain)
+
+                    // Result side
+                    VStack(spacing: 8) {
+                        Text(isReversed ? "Pace" : "Time")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(resultText)
+                            .font(.title2.monospacedDigit())
+                            .fontWeight(.semibold)
+                            .foregroundStyle(.blue)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .listRowBackground(Color(white: 0.18))
+            }
+        }
+        .navigationTitle("Pace Calculator")
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollContentBackground(.hidden)
+        .background(Color(white: 0.12))
+        .alert("Custom Distance", isPresented: $showingCustomInput) {
+            TextField("Distance in km", text: $customDistanceText)
+                .keyboardType(.decimalPad)
+            Button("Add") {
+                if let km = Double(customDistanceText), km > 0 {
+                    customDistances.append(km)
+                    selectedDistance = .custom(km)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Enter distance in kilometers")
         }
     }
 }
