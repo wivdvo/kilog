@@ -62,7 +62,7 @@ class SettingsManager: ObservableObject {
     
     static let defaultPrimaryColor = Color(hex: 0x669D34)
     static let defaultGoalDotColor = Color(hex: 0x999999).opacity(0.5)
-    static let defaultWorkoutColor = Color(hex: 0x7A219E)
+    static let defaultWorkoutColor = Color(hex: 0x982ABC)
     static let defaultRaceColor = Color(hex: 0xC62828)
     static let defaultHikeColor = Color(hex: 0xFF8D28)
 

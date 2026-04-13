@@ -40,7 +40,11 @@ class DayTypeManager: ObservableObject {
     
     func setDayType(for date: Date, type: DayType) {
         let key = dateKey(for: date)
-        dayTypes[key] = type
+        if type == .normal {
+            dayTypes.removeValue(forKey: key)
+        } else {
+            dayTypes[key] = type
+        }
         saveToUserDefaults()
     }
     
@@ -51,10 +55,14 @@ class DayTypeManager: ObservableObject {
     
     // MARK: Persistence
     
-    private func dateKey(for date: Date) -> String {
+    private static let dateKeyFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    private func dateKey(for date: Date) -> String {
+        Self.dateKeyFormatter.string(from: date)
     }
     
     private func saveToUserDefaults() {
@@ -67,5 +75,11 @@ class DayTypeManager: ObservableObject {
             return
         }
         dayTypes = dict.compactMapValues { DayType(rawValue: $0) }
+        // Migrate any stored .normal entries (normal = absence of type)
+        let hadNormals = dayTypes.values.contains(.normal)
+        dayTypes = dayTypes.filter { $0.value != .normal }
+        if hadNormals {
+            saveToUserDefaults()
+        }
     }
 }

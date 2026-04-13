@@ -15,13 +15,20 @@ struct DailyDistanceView: View {
     private let daysOfWeek = ["M", "T", "W", "T", "F", "S", "S"]
     private let numberOfWeeks = 16
 
-    private var distanceRange: (min: Double, max: Double) {
-        let activeDays = dailyMileage.filter { $0.distanceInKm > 0 }
-        guard let minDist = activeDays.map(\.distanceInKm).min(),
-              let maxDist = activeDays.map(\.distanceInKm).max() else {
-            return (0, 1)
+    private var distanceScaling: (globalMin: Double, maxByType: [DayType: Double]) {
+        var globalMin = Double.greatestFiniteMagnitude
+        var maxByType: [DayType: Double] = [:]
+        for day in dailyMileage where day.distanceInKm > 0 {
+            let type = dayTypeManager.getDayType(for: day.date)
+            if type == .race { continue }
+            globalMin = min(globalMin, day.distanceInKm)
+            maxByType[type] = max(maxByType[type] ?? 0, day.distanceInKm)
         }
-        return (minDist, max(maxDist, minDist + 0.1))
+        guard globalMin < .greatestFiniteMagnitude else { return (0, [:]) }
+        for key in maxByType.keys {
+            maxByType[key] = max(maxByType[key]!, globalMin + 0.1)
+        }
+        return (globalMin, maxByType)
     }
 
     // Pre-group daily mileage by week offset
@@ -41,7 +48,7 @@ struct DailyDistanceView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 40)
             } else {
-                let range = distanceRange
+                let scaling = distanceScaling
                 let grouped = mileageByWeek
                 let useUniform = settingsManager.useUniformShapes
                 let normalColor = settingsManager.primaryColor
@@ -70,7 +77,7 @@ struct DailyDistanceView: View {
                             weekData: grouped[weekOffset] ?? [],
                             weekOffset: weekOffset,
                             dayTypeManager: dayTypeManager,
-                            distanceRange: range,
+                            distanceScaling: scaling,
                             useUniformShapes: useUniform,
                             primaryColor: normalColor,
                             workoutColor: workoutCol,
@@ -96,7 +103,7 @@ struct WeekRow: View {
     let weekData: [DailyMileage]
     let weekOffset: Int
     @ObservedObject var dayTypeManager: DayTypeManager
-    let distanceRange: (min: Double, max: Double)
+    let distanceScaling: (globalMin: Double, maxByType: [DayType: Double])
     let useUniformShapes: Bool
     let primaryColor: Color
     let workoutColor: Color
@@ -137,15 +144,16 @@ struct WeekRow: View {
             HStack(spacing: 4) {
                 ForEach(0..<7, id: \.self) { dayIndex in
                     if let dayData = weekData.first(where: { $0.dayOfWeek == dayIndex }) {
+                        let type = dayTypeManager.getDayType(for: dayData.date)
                         DayCell(
                             distance: dayData.distanceInKm,
                             date: dayData.date,
-                            dayType: dayTypeManager.getDayType(for: dayData.date),
-                            distanceRange: distanceRange,
+                            dayType: type,
+                            distanceRange: type == .race ? nil : distanceScaling.maxByType[type].map { (min: distanceScaling.globalMin, max: $0) },
                             useUniformShapes: useUniformShapes,
-                            dayColor: color(for: dayTypeManager.getDayType(for: dayData.date)),
-                            onSetDayType: { type in
-                                dayTypeManager.setDayType(for: dayData.date, type: type)
+                            dayColor: color(for: type),
+                            onSetDayType: { newType in
+                                dayTypeManager.setDayType(for: dayData.date, type: newType)
                             }
                         )
                         .frame(maxWidth: .infinity)
@@ -167,7 +175,7 @@ struct DayCell: View {
     let distance: Double
     let date: Date
     let dayType: DayType
-    let distanceRange: (min: Double, max: Double)
+    let distanceRange: (min: Double, max: Double)?
     let useUniformShapes: Bool
     let dayColor: Color
     let onSetDayType: (DayType) -> Void
@@ -181,6 +189,7 @@ struct DayCell: View {
     }
 
     private var colorIntensity: Double {
+        guard let distanceRange else { return 1.0 }
         let range = distanceRange.max - distanceRange.min
         let normalizedDistance = (distance - distanceRange.min) / range
         return 0.25 + 0.75 * min(max(normalizedDistance, 0.0), 1.0)
