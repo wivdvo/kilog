@@ -72,7 +72,7 @@ struct SettingsView: View {
                             HStack {
                                 Text("Last Backup")
                                 Spacer()
-                                Text(lastBackup, style: .relative)
+                                Text(lastBackupText(from: lastBackup))
                                     .foregroundStyle(.secondary)
                             }
                             .listRowBackground(Color(white: 0.18))
@@ -165,6 +165,27 @@ struct SettingsView: View {
                 } else {
                     Text("Data restored successfully.")
                 }
+            }
+        }
+    }
+
+    private func lastBackupText(from date: Date) -> String {
+        let minutes = Int(-date.timeIntervalSinceNow) / 60
+        if minutes < 1 {
+            return "Just now"
+        } else if minutes == 1 {
+            return "1 minute ago"
+        } else if minutes < 60 {
+            return "\(minutes) minutes ago"
+        } else {
+            let hours = minutes / 60
+            if hours == 1 {
+                return "1 hour ago"
+            } else if hours < 24 {
+                return "\(hours) hours ago"
+            } else {
+                let days = hours / 24
+                return days == 1 ? "1 day ago" : "\(days) days ago"
             }
         }
     }
