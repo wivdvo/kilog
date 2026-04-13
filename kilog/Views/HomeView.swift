@@ -46,14 +46,25 @@ struct HomeView: View {
         return formatter.string(from: currentWeek.weekStartDate)
     }
     
+    private var isSunday: Bool {
+        Calendar.current.component(.weekday, from: Date()) == 1
+    }
+
     private var shouldShowGoalBanner: Bool {
         if lastCheckedWeek != currentWeekKey {
             hasClosedGoalBanner = false
         }
-        
-        guard !hasClosedGoalBanner else { return false }
+
         guard let currentWeek = currentWeek else { return false }
-        return weeklyGoalManager.getGoal(for: currentWeek.weekStartDate) == nil
+        let hasNoGoal = weeklyGoalManager.getGoal(for: currentWeek.weekStartDate) == nil
+
+        // Re-show banner on Sunday even if previously dismissed
+        if hasClosedGoalBanner && isSunday && hasNoGoal {
+            return true
+        }
+
+        guard !hasClosedGoalBanner else { return false }
+        return hasNoGoal
     }
     
     // MARK: Helpers
@@ -325,7 +336,7 @@ struct GoalBannerView: View {
         HStack(spacing: 12) {
             Image(systemName: "target")
                 .font(.title2)
-                .foregroundStyle(.blue)
+                .foregroundStyle(.tint)
             
             VStack(alignment: .leading, spacing: 4) {
                 Text("Set a Weekly Goal")
@@ -343,7 +354,7 @@ struct GoalBannerView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
-                    .background(Color.blue)
+                    .background(.tint)
                     .clipShape(Capsule())
             }
             .buttonStyle(.plain)
@@ -361,11 +372,11 @@ struct GoalBannerView: View {
             .buttonStyle(.plain)
         }
         .padding()
-        .background(Color.blue.opacity(0.1))
+        .background(Color.gray.opacity(0.1))
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(
             RoundedRectangle(cornerRadius: 12)
-                .stroke(Color.blue.opacity(0.3), lineWidth: 1)
+                .stroke(.tint.opacity(0.3), lineWidth: 1)
         )
         .transition(.move(edge: .top).combined(with: .opacity))
     }

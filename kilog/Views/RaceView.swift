@@ -64,7 +64,7 @@ struct RaceView: View {
                                 Spacer()
                                 Text(countdownText(for: race))
                                     .font(.subheadline)
-                                    .foregroundStyle(.blue)
+                                    .foregroundStyle(.tint)
                             }
                             .listRowBackground(Color(white: 0.18))
                         }
@@ -294,7 +294,7 @@ struct PaceCalculatorView: View {
                     } label: {
                         Image(systemName: "arrow.left.arrow.right")
                             .font(.title3)
-                            .foregroundStyle(.blue)
+                            .foregroundStyle(.tint)
                     }
                     .buttonStyle(.plain)
 
@@ -306,7 +306,7 @@ struct PaceCalculatorView: View {
                         Text(resultText)
                             .font(.title2.monospacedDigit())
                             .fontWeight(.semibold)
-                            .foregroundStyle(.blue)
+                            .foregroundStyle(.tint)
                     }
                     .frame(maxWidth: .infinity)
                 }

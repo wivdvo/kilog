@@ -14,6 +14,7 @@ struct SettingsView: View {
     @ObservedObject var dayTypeManager: DayTypeManager
     @ObservedObject var weeklyGoalManager: WeeklyGoalManager
     @ObservedObject var raceManager: RaceManager
+    @AppStorage("hasClosedGoalBanner") private var hasClosedGoalBanner = false
     @State private var showFolderPicker = false
     @State private var showRestorePicker = false
     @State private var showRestoreAlert = false
@@ -115,6 +116,15 @@ struct SettingsView: View {
                     .listRowBackground(Color(white: 0.18))
                 } footer: {
                     Text("Select a kilog_backup.json file to restore your data.")
+                }
+
+                Section {
+                    Button("Reset Goal Banner") {
+                        hasClosedGoalBanner = false
+                    }
+                    .listRowBackground(Color(white: 0.18))
+                } footer: {
+                    Text("Show the weekly goal reminder banner again on the home screen.")
                 }
             }
             .navigationTitle("Settings")

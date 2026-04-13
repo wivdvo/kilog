@@ -59,14 +59,14 @@ struct WeeklyGoalsView: View {
     private func setupWeeks() {
         var weeks = weeklyMileage
 
-        // Add future weeks (up to 4 weeks ahead from current week)
+        // Add future weeks (up to 2 weeks ahead from current week)
         var cal = Calendar.current
         cal.firstWeekday = 2 // Monday
 
         if let currentWeekStart = cal.dateInterval(of: .weekOfYear, for: Date())?.start {
             let lastExistingStart = weeklyMileage.last?.weekStartDate ?? currentWeekStart
 
-            for i in 1...4 {
+            for i in 1...2 {
                 guard let futureStart = cal.date(byAdding: .weekOfYear, value: i, to: currentWeekStart),
                       let futureEnd = cal.date(byAdding: .day, value: 7, to: futureStart),
                       futureStart > lastExistingStart else { continue }
@@ -203,7 +203,7 @@ struct WeekGoalRow: View {
                     return editing
                 }
                 if let goal = currentGoal {
-                    return String(format: "%.1f", goal)
+                    return String(format: "%.0f", goal)
                 }
                 return ""
             },
@@ -219,16 +219,24 @@ struct WeekGoalRow: View {
         !isEditable && currentGoal != nil && goalManager.completedWeeks.contains(weekKey)
     }
 
+    private var isGoalFailed: Bool {
+        !isEditable && currentGoal != nil && !goalManager.completedWeeks.contains(weekKey)
+    }
+
     var body: some View {
         HStack {
-            if isGoalAchieved {
-                Image(systemName: "checkmark.circle")
-                    .foregroundStyle(.tint)
-            }
-
             VStack(alignment: .leading, spacing: 4) {
-                Text(week.weekRangeLabel)
-                    .font(.body)
+                HStack(spacing: 4) {
+                    Text(week.weekRangeLabel)
+                        .font(.body)
+                    if isGoalAchieved {
+                        Image(systemName: "checkmark.circle")
+                            .foregroundStyle(.tint)
+                    } else if isGoalFailed {
+                        Image(systemName: "xmark.circle")
+                            .foregroundStyle(.white)
+                    }
+                }
 
                 if !isFutureWeek {
                     Text(String(format: "Actual: %.1f km", week.distanceInKm))
@@ -244,7 +252,7 @@ struct WeekGoalRow: View {
             
             if isEditable {
                 TextField("Goal", text: goalText)
-                    .keyboardType(.decimalPad)
+                    .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 100)
@@ -258,7 +266,7 @@ struct WeekGoalRow: View {
                         saveGoal()
                     }
             } else if let goal = currentGoal {
-                Text(String(format: "%.1f", goal))
+                Text(String(format: "%.0f", goal))
                     .foregroundStyle(.secondary)
                     .frame(width: 100, alignment: .trailing)
             } else {
