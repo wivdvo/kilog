@@ -9,7 +9,9 @@ import SwiftUI
 
 struct RaceView: View {
     @ObservedObject var raceManager: RaceManager
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showingAddRace = false
+    @State private var refreshID = UUID()
     
     private func countdownText(for race: Race) -> String {
         let days = raceManager.daysUntil(race)
@@ -115,6 +117,12 @@ struct RaceView: View {
             }
             .sheet(isPresented: $showingAddRace) {
                 AddRaceView(raceManager: raceManager, isPresented: $showingAddRace)
+            }
+            .id(refreshID)
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active {
+                    refreshID = UUID()
+                }
             }
         }
     }
