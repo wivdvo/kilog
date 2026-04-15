@@ -152,6 +152,7 @@ struct WeekRow: View {
                             distanceRange: type == .race ? nil : distanceScaling.maxByType[type].map { (min: distanceScaling.globalMin, max: $0) },
                             useUniformShapes: useUniformShapes,
                             dayColor: color(for: type),
+                            colorForType: color(for:),
                             onSetDayType: { newType in
                                 dayTypeManager.setDayType(for: dayData.date, type: newType)
                             }
@@ -178,6 +179,7 @@ struct DayCell: View {
     let distanceRange: (min: Double, max: Double)?
     let useUniformShapes: Bool
     let dayColor: Color
+    let colorForType: (DayType) -> Color
     let onSetDayType: (DayType) -> Void
 
     private let shapeSize: CGFloat = 42
@@ -264,6 +266,7 @@ struct DayCell: View {
                     } label: {
                         Label(type.displayName, systemImage: symbolName(for: type))
                     }
+                    .tint(colorForType(type))
                 }
             }
         } preview: {
