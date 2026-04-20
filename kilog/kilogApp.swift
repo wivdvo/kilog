@@ -35,6 +35,11 @@ struct kilogApp: App {
                 }
             }
             .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active && healthKitManager.isAuthorized {
+                    Task {
+                        await healthKitManager.refreshData()
+                    }
+                }
                 if newPhase == .background && backupManager.isBackupEnabled {
                     backupManager.performBackup(
                         dayTypeManager: dayTypeManager,
