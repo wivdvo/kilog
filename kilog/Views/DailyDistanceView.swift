@@ -59,7 +59,7 @@ struct DailyDistanceView: View {
                 VStack(spacing: 0) {
                     // Header row with day names
                     HStack(spacing: 4) {
-                        ForEach(daysOfWeek, id: \.self) { day in
+                        ForEach(Array(daysOfWeek.enumerated()), id: \.offset) { _, day in
                             Text(day)
                                 .font(.caption2)
                                 .fontWeight(.semibold)
@@ -269,8 +269,6 @@ struct DayCell: View {
                     .tint(colorForType(type))
                 }
             }
-        } preview: {
-            EmptyView()
         }
     }
 

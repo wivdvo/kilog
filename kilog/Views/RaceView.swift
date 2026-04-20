@@ -133,12 +133,38 @@ struct RaceView: View {
 // MARK: - Pace Calculator View
 
 struct PaceCalculatorView: View {
-    enum RaceDistance: Hashable {
+    enum RaceDistance: Hashable, RawRepresentable {
         case fiveK
         case tenK
         case halfMarathon
         case marathon
         case custom(Double)
+
+        init?(rawValue: String) {
+            switch rawValue {
+            case "5k": self = .fiveK
+            case "10k": self = .tenK
+            case "half": self = .halfMarathon
+            case "marathon": self = .marathon
+            default:
+                if rawValue.hasPrefix("custom:"),
+                   let km = Double(rawValue.dropFirst(7)) {
+                    self = .custom(km)
+                } else {
+                    return nil
+                }
+            }
+        }
+
+        var rawValue: String {
+            switch self {
+            case .fiveK: return "5k"
+            case .tenK: return "10k"
+            case .halfMarathon: return "half"
+            case .marathon: return "marathon"
+            case .custom(let km): return "custom:\(km)"
+            }
+        }
 
         var distanceKm: Double {
             switch self {
@@ -165,7 +191,7 @@ struct PaceCalculatorView: View {
         }
     }
 
-    @State private var selectedDistance: RaceDistance = .fiveK
+    @AppStorage("paceCalculatorDistance") private var selectedDistance: RaceDistance = .fiveK
     @State private var customDistances: [Double] = []
     @State private var showingCustomInput = false
     @State private var customDistanceText = ""

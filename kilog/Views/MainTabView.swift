@@ -48,7 +48,8 @@ struct MainTabView: View {
                     backupManager: backupManager,
                     dayTypeManager: dayTypeManager,
                     weeklyGoalManager: weeklyGoalManager,
-                    raceManager: raceManager
+                    raceManager: raceManager,
+                    healthKitManager: healthKitManager
                 )
             }
         }

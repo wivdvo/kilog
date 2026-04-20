@@ -14,11 +14,13 @@ struct SettingsView: View {
     @ObservedObject var dayTypeManager: DayTypeManager
     @ObservedObject var weeklyGoalManager: WeeklyGoalManager
     @ObservedObject var raceManager: RaceManager
+    @ObservedObject var healthKitManager: HealthKitManager
     @AppStorage("hasClosedGoalBanner") private var hasClosedGoalBanner = false
     @State private var showFolderPicker = false
     @State private var showRestorePicker = false
     @State private var showRestoreAlert = false
     @State private var restoreError: String?
+    @State private var showCopiedConfirmation = false
 
     var body: some View {
         NavigationStack {
@@ -56,6 +58,17 @@ struct SettingsView: View {
                     Text("Data Sources")
                 } footer: {
                     Text("When on, hiking distance is added to your running totals.")
+                }
+
+                Section {
+                    Button(showCopiedConfirmation ? "Copied!" : "Copy Weekly Summary") {
+                        copyWeeklySummary()
+                    }
+                    .listRowBackground(Color(white: 0.18))
+                } header: {
+                    Text("Export")
+                } footer: {
+                    Text("Copies your running distance for the last 16 weeks to the clipboard.")
                 }
 
                 Section {
@@ -166,6 +179,35 @@ struct SettingsView: View {
                     Text("Data restored successfully.")
                 }
             }
+        }
+    }
+
+    private func copyWeeklySummary() {
+        let weeks = healthKitManager.weeklyMileage // chronological order (oldest first)
+        guard !weeks.isEmpty else { return }
+
+        let formatter = DateFormatter()
+        formatter.dateFormat = "dd-MMM"
+
+        var lines: [String] = []
+        // Iterate newest to oldest
+        for (index, week) in weeks.reversed().enumerated() {
+            let distance = String(format: "%.1f km", week.distanceInKm)
+            switch index {
+            case 0:
+                lines.append("this week: \(distance)")
+            case 1:
+                lines.append("last week: \(distance)")
+            default:
+                let label = formatter.string(from: week.weekStartDate)
+                lines.append("\(label): \(distance)")
+            }
+        }
+
+        UIPasteboard.general.string = lines.joined(separator: "\n")
+        showCopiedConfirmation = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            showCopiedConfirmation = false
         }
     }
 
