@@ -132,6 +132,22 @@ struct RaceView: View {
 
 // MARK: - Pace Calculator View
 
+struct PinnedPaceResult: Identifiable, Codable, Equatable {
+    let id: UUID
+    let distanceLabel: String
+    let inputLabel: String
+    let resultLabel: String
+    let isReversed: Bool
+
+    init(distanceLabel: String, inputLabel: String, resultLabel: String, isReversed: Bool) {
+        self.id = UUID()
+        self.distanceLabel = distanceLabel
+        self.inputLabel = inputLabel
+        self.resultLabel = resultLabel
+        self.isReversed = isReversed
+    }
+}
+
 struct PaceCalculatorView: View {
     enum RaceDistance: Hashable, RawRepresentable {
         case fiveK
@@ -200,9 +216,18 @@ struct PaceCalculatorView: View {
     @State private var hours = ""
     @State private var minutes = ""
     @State private var seconds = ""
-
     // false = pace -> time, true = time -> pace
     @State private var isReversed = false
+
+    @AppStorage("pinnedPaceResults") private var pinnedResultsData: Data = Data()
+
+    private var pinnedResults: [PinnedPaceResult] {
+        get { (try? JSONDecoder().decode([PinnedPaceResult].self, from: pinnedResultsData)) ?? [] }
+    }
+
+    private func savePinnedResults(_ results: [PinnedPaceResult]) {
+        pinnedResultsData = (try? JSONEncoder().encode(results)) ?? Data()
+    }
 
     private var allDistances: [RaceDistance] {
         var distances: [RaceDistance] = [.fiveK, .tenK, .halfMarathon, .marathon]
@@ -214,6 +239,40 @@ struct PaceCalculatorView: View {
 
     private var placeholderText: String {
         isReversed ? "--:-- /km" : "--:--:--"
+    }
+
+    private var inputDescription: String {
+        if isReversed {
+            let h = Int(hours) ?? 0
+            let m = Int(minutes) ?? 0
+            let s = Int(seconds) ?? 0
+            if h > 0 {
+                return String(format: "%d:%02d:%02d", h, m, s)
+            } else {
+                return String(format: "%d:%02d", m, s)
+            }
+        } else {
+            let m = Int(minutes) ?? 0
+            let s = Int(seconds) ?? 0
+            return String(format: "%d:%02d /km", m, s)
+        }
+    }
+
+    private var canPin: Bool {
+        resultText != placeholderText
+    }
+
+    private func pinCurrentResult() {
+        guard canPin else { return }
+        let pinned = PinnedPaceResult(
+            distanceLabel: selectedDistance.label,
+            inputLabel: inputDescription,
+            resultLabel: resultText,
+            isReversed: isReversed
+        )
+        var results = pinnedResults
+        results.insert(pinned, at: 0)
+        savePinnedResults(results)
     }
 
     private func clampField(_ value: inout String, max: Int) {
@@ -345,8 +404,44 @@ struct PaceCalculatorView: View {
                     .frame(maxWidth: .infinity)
                 }
                 .listRowBackground(Color(white: 0.18))
+
+                Button {
+                    pinCurrentResult()
+                } label: {
+                    Label("Pin Result", systemImage: "pin")
+                }
+                .disabled(!canPin)
+                .listRowBackground(Color(white: 0.18))
+            }
+
+            if !pinnedResults.isEmpty {
+                Section("Pinned") {
+                    ForEach(pinnedResults) { pinned in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(pinned.resultLabel)
+                                    .font(.body.monospacedDigit())
+                                    .fontWeight(.medium)
+                                Text("\(pinned.distanceLabel) @ \(pinned.inputLabel)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: pinned.isReversed ? "figure.run" : "stopwatch")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .listRowBackground(Color(white: 0.18))
+                    }
+                    .onDelete { indexSet in
+                        var results = pinnedResults
+                        results.remove(atOffsets: indexSet)
+                        savePinnedResults(results)
+                    }
+                }
             }
         }
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Pace Calculator")
         .navigationBarTitleDisplayMode(.inline)
         .scrollContentBackground(.hidden)
