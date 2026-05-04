@@ -70,6 +70,10 @@ class RaceManager: ObservableObject {
         return components.day ?? 0
     }
     
+    func refresh() {
+        objectWillChange.send()
+    }
+
     func isPast(_ race: Race) -> Bool {
         Calendar.current.startOfDay(for: race.date) < Calendar.current.startOfDay(for: Date())
     }

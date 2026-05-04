@@ -11,7 +11,6 @@ struct RaceView: View {
     @ObservedObject var raceManager: RaceManager
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingAddRace = false
-    @State private var refreshID = UUID()
     
     private func countdownText(for race: Race) -> String {
         let days = raceManager.daysUntil(race)
@@ -39,7 +38,7 @@ struct RaceView: View {
     
     var body: some View {
         NavigationStack {
-            List {
+            Form {
                 Section {
                     NavigationLink {
                         PaceCalculatorView()
@@ -68,12 +67,16 @@ struct RaceView: View {
                                     .font(.subheadline)
                                     .foregroundStyle(.tint)
                             }
-                            .listRowBackground(Color(white: 0.18))
-                        }
-                        .onDelete { indexSet in
-                            for index in indexSet {
-                                raceManager.removeRace(upcoming[index])
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    withAnimation {
+                                        raceManager.removeRace(race)
+                                    }
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
                             }
+                            .listRowBackground(Color(white: 0.18))
                         }
                     }
                 }
@@ -91,12 +94,16 @@ struct RaceView: View {
                                 }
                                 Spacer()
                             }
-                            .listRowBackground(Color(white: 0.18))
-                        }
-                        .onDelete { indexSet in
-                            for index in indexSet {
-                                raceManager.removeRace(past[index])
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    withAnimation {
+                                        raceManager.removeRace(race)
+                                    }
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
                             }
+                            .listRowBackground(Color(white: 0.18))
                         }
                     }
                 }
@@ -118,10 +125,9 @@ struct RaceView: View {
             .sheet(isPresented: $showingAddRace) {
                 AddRaceView(raceManager: raceManager, isPresented: $showingAddRace)
             }
-            .id(refreshID)
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
-                    refreshID = UUID()
+                    raceManager.refresh()
                 }
             }
         }
@@ -208,7 +214,9 @@ struct PaceCalculatorView: View {
     }
 
     @AppStorage("paceCalculatorDistance") private var selectedDistance: RaceDistance = .fiveK
-    @State private var customDistances: [Double] = []
+    @State private var customDistances: [Double] = {
+        (UserDefaults.standard.array(forKey: "paceCalculatorCustomDistances") as? [Double]) ?? []
+    }()
     @State private var showingCustomInput = false
     @State private var customDistanceText = ""
 
@@ -219,20 +227,26 @@ struct PaceCalculatorView: View {
     // false = pace -> time, true = time -> pace
     @State private var isReversed = false
 
-    @AppStorage("pinnedPaceResults") private var pinnedResultsData: Data = Data()
-
-    private var pinnedResults: [PinnedPaceResult] {
-        get { (try? JSONDecoder().decode([PinnedPaceResult].self, from: pinnedResultsData)) ?? [] }
-    }
+    @State private var pinnedResults: [PinnedPaceResult] = {
+        guard let data = UserDefaults.standard.data(forKey: "pinnedPaceResults"),
+              let decoded = try? JSONDecoder().decode([PinnedPaceResult].self, from: data) else {
+            return []
+        }
+        return decoded
+    }()
 
     private func savePinnedResults(_ results: [PinnedPaceResult]) {
-        pinnedResultsData = (try? JSONEncoder().encode(results)) ?? Data()
+        pinnedResults = results
+        UserDefaults.standard.set(try? JSONEncoder().encode(results), forKey: "pinnedPaceResults")
     }
 
     private var allDistances: [RaceDistance] {
         var distances: [RaceDistance] = [.fiveK, .tenK, .halfMarathon, .marathon]
         for d in customDistances {
             distances.append(.custom(d))
+        }
+        if case .custom(let km) = selectedDistance, !customDistances.contains(km) {
+            distances.append(.custom(km))
         }
         return distances
     }
@@ -415,33 +429,10 @@ struct PaceCalculatorView: View {
             }
 
             if !pinnedResults.isEmpty {
-                Section("Pinned") {
-                    ForEach(pinnedResults) { pinned in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(pinned.resultLabel)
-                                    .font(.body.monospacedDigit())
-                                    .fontWeight(.medium)
-                                Text("\(pinned.distanceLabel) @ \(pinned.inputLabel)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Image(systemName: pinned.isReversed ? "figure.run" : "stopwatch")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .listRowBackground(Color(white: 0.18))
-                    }
-                    .onDelete { indexSet in
-                        var results = pinnedResults
-                        results.remove(atOffsets: indexSet)
-                        savePinnedResults(results)
-                    }
-                }
+                PinnedResultsSection(pinnedResults: $pinnedResults, onSave: savePinnedResults)
             }
         }
-        .scrollDismissesKeyboard(.immediately)
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Pace Calculator")
         .navigationBarTitleDisplayMode(.inline)
         .scrollContentBackground(.hidden)
@@ -452,12 +443,53 @@ struct PaceCalculatorView: View {
             Button("Add") {
                 if let km = Double(customDistanceText), km > 0 {
                     customDistances.append(km)
+                    UserDefaults.standard.set(customDistances, forKey: "paceCalculatorCustomDistances")
                     selectedDistance = .custom(km)
                 }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Enter distance in kilometers")
+        }
+    }
+}
+
+private struct PinnedResultsSection: View {
+    @Binding var pinnedResults: [PinnedPaceResult]
+    var onSave: ([PinnedPaceResult]) -> Void
+
+    var body: some View {
+        Section("Pinned") {
+            ForEach(pinnedResults) { pinned in
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(pinned.resultLabel)
+                            .font(.body.monospacedDigit())
+                            .fontWeight(.medium)
+                        Text("\(pinned.distanceLabel) @ \(pinned.inputLabel)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: pinned.isReversed ? "figure.run" : "stopwatch")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button(role: .destructive) {
+                        withAnimation {
+                            var results = pinnedResults
+                            if let index = results.firstIndex(where: { $0.id == pinned.id }) {
+                                results.remove(at: index)
+                                onSave(results)
+                            }
+                        }
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                }
+                .listRowBackground(Color(white: 0.18))
+            }
         }
     }
 }
