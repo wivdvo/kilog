@@ -45,6 +45,9 @@ class SettingsManager: ObservableObject {
     @Published var useLargeTitle: Bool = false {
         didSet { saveToUserDefaults() }
     }
+    @Published var hideGoalMarkersWhenMet: Bool = false {
+        didSet { saveToUserDefaults() }
+    }
     
     private let primaryColorKey = "settings_primaryColor"
     private let goalDotColorKey = "settings_goalDotColor"
@@ -54,6 +57,7 @@ class SettingsManager: ObservableObject {
     private let useUniformShapesKey = "settings_useUniformShapes"
     private let includeHikingKey = "settings_includeHiking"
     private let useLargeTitleKey = "settings_useLargeTitle"
+    private let hideGoalMarkersWhenMetKey = "settings_hideGoalMarkersWhenMet"
     private var isLoading = false
     
     init() {
@@ -112,6 +116,7 @@ class SettingsManager: ObservableObject {
         defaults.set(useUniformShapes, forKey: useUniformShapesKey)
         defaults.set(includeHiking, forKey: includeHikingKey)
         defaults.set(useLargeTitle, forKey: useLargeTitleKey)
+        defaults.set(hideGoalMarkersWhenMet, forKey: hideGoalMarkersWhenMetKey)
     }
     
     private func loadFromUserDefaults() {
@@ -133,6 +138,9 @@ class SettingsManager: ObservableObject {
         }
         if defaults.object(forKey: useLargeTitleKey) != nil {
             useLargeTitle = defaults.bool(forKey: useLargeTitleKey)
+        }
+        if defaults.object(forKey: hideGoalMarkersWhenMetKey) != nil {
+            hideGoalMarkersWhenMet = defaults.bool(forKey: hideGoalMarkersWhenMetKey)
         }
     }
 }

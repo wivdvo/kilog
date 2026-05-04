@@ -195,7 +195,8 @@ private struct WeeklyDistanceChart: View {
                 Chart {
                     ForEach(healthKitManager.weeklyMileage) { week in
                         // Goal markers (behind the line)
-                        if let goal = weeklyGoalManager.getGoal(for: week.weekStartDate) {
+                        if let goal = weeklyGoalManager.getGoal(for: week.weekStartDate),
+                           !settingsManager.hideGoalMarkersWhenMet || goal > week.distanceInKm {
                             PointMark(
                                 x: .value("Week", week.weekStartDate),
                                 y: .value("Goal", goal)
