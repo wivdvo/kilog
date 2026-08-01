@@ -4,7 +4,7 @@
 //
 
 import Foundation
-import Combine
+import Observation
 
 // MARK: - Race Model
 
@@ -23,8 +23,9 @@ struct Race: Identifiable, Codable {
 // MARK: - Race Manager
 
 @MainActor
-class RaceManager: ObservableObject {
-    @Published private(set) var races: [Race] = []
+@Observable
+class RaceManager {
+    private(set) var races: [Race] = []
     
     private let userDefaultsKey = "races_v1"
     static let maxRaces = 50
@@ -71,7 +72,9 @@ class RaceManager: ObservableObject {
     }
     
     func refresh() {
-        objectWillChange.send()
+        // Reassigning the observed `races` array nudges SwiftUI to re-evaluate
+        // date-relative countdowns when the app returns to the foreground.
+        races = races
     }
 
     func isPast(_ race: Race) -> Bool {

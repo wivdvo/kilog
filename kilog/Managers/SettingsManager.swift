@@ -4,7 +4,7 @@
 //
 
 import SwiftUI
-import Combine
+import Observation
 
 // MARK: - Color Hex Extension
 
@@ -20,35 +20,36 @@ extension Color {
 
 // MARK: - Settings Manager
 @MainActor
-class SettingsManager: ObservableObject {
-    @Published var primaryColor: Color = SettingsManager.defaultPrimaryColor {
+@Observable
+class SettingsManager {
+    var primaryColor: Color = SettingsManager.defaultPrimaryColor {
         didSet { saveToUserDefaults() }
     }
-    @Published var goalDotColor: Color = SettingsManager.defaultGoalDotColor {
+    var goalDotColor: Color = SettingsManager.defaultGoalDotColor {
         didSet { saveToUserDefaults() }
     }
-    @Published var workoutColor: Color = SettingsManager.defaultWorkoutColor {
+    var workoutColor: Color = SettingsManager.defaultWorkoutColor {
         didSet { saveToUserDefaults() }
     }
-    @Published var raceColor: Color = SettingsManager.defaultRaceColor {
+    var raceColor: Color = SettingsManager.defaultRaceColor {
         didSet { saveToUserDefaults() }
     }
-    @Published var hikeColor: Color = SettingsManager.defaultHikeColor {
+    var hikeColor: Color = SettingsManager.defaultHikeColor {
         didSet { saveToUserDefaults() }
     }
-    @Published var useUniformShapes: Bool = false {
+    var useUniformShapes: Bool = false {
         didSet { saveToUserDefaults() }
     }
-    @Published var includeHiking: Bool = true {
+    var includeHiking: Bool = true {
         didSet { saveToUserDefaults() }
     }
-    @Published var useLargeTitle: Bool = false {
+    var useLargeTitle: Bool = false {
         didSet { saveToUserDefaults() }
     }
-    @Published var hideGoalMarkersWhenMet: Bool = false {
+    var hideGoalMarkersWhenMet: Bool = false {
         didSet { saveToUserDefaults() }
     }
-    
+
     private let primaryColorKey = "settings_primaryColor"
     private let goalDotColorKey = "settings_goalDotColor"
     private let workoutColorKey = "settings_workoutColor_v2"
@@ -58,7 +59,7 @@ class SettingsManager: ObservableObject {
     private let includeHikingKey = "settings_includeHiking"
     private let useLargeTitleKey = "settings_useLargeTitle"
     private let hideGoalMarkersWhenMetKey = "settings_hideGoalMarkersWhenMet"
-    private var isLoading = false
+    @ObservationIgnored private var isLoading = false
     
     init() {
         loadFromUserDefaults()

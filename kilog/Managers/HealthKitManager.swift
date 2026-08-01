@@ -7,138 +7,139 @@
 
 import Foundation
 import HealthKit
-import Combine
+import Observation
 
 // MARK: - HealthKit Manager
 
 @MainActor
-class HealthKitManager: ObservableObject {
-    private let healthStore = HKHealthStore()
-    @Published var weeklyMileage: [WeeklyMileage] = []
-    @Published var dailyMileage: [DailyMileage] = []
-    @Published var isAuthorized = false
-    @Published var authorizationError: Error?
-    var includeHiking: Bool = true
-    
+@Observable
+class HealthKitManager {
+    @ObservationIgnored private let healthStore = HKHealthStore()
+    var weeklyMileage: [WeeklyMileage] = []
+    var dailyMileage: [DailyMileage] = []
+    var isAuthorized = false
+    var authorizationError: Error?
+    @ObservationIgnored var includeHiking: Bool = true
+
+    // Tracks the in-flight fetch so overlapping refreshes (scene activation,
+    // toggling hiking, etc.) coalesce and stale results can't clobber newer ones.
+    @ObservationIgnored private var fetchTask: Task<Void, Never>?
+
+    // Number of weeks of history to display.
+    private static let numberOfWeeks = 16
+
     // MARK: Authorization
-    
+
     func requestAuthorization() async {
         guard HKHealthStore.isHealthDataAvailable() else {
             return
         }
-        
+
         let distanceType = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning)!
         let workoutType = HKObjectType.workoutType()
-        
+
         do {
             try await healthStore.requestAuthorization(toShare: [], read: [distanceType, workoutType])
             isAuthorized = true
-            await fetchWeeklyMileage()
-            await fetchDailyMileage()
+            await fetchMileage()
         } catch {
             authorizationError = error
         }
     }
-    
+
     // MARK: Data Fetching
-    
+
     func refreshData() async {
-        await fetchWeeklyMileage()
-        await fetchDailyMileage()
+        await fetchMileage()
     }
-    
-    // Fetch weekly running mileage for the past 16 weeks
-    func fetchWeeklyMileage() async {
+
+    /// Fetches all running (and optionally hiking) workouts for the trailing
+    /// 16-week window in a single query, then buckets them into daily and
+    /// weekly totals locally. This replaces the previous approach of issuing
+    /// one query per day (~128 queries per refresh).
+    ///
+    /// Cancels any in-flight fetch first so that overlapping refreshes complete
+    /// in order and an older, slower query can't overwrite fresher data.
+    func fetchMileage() async {
+        fetchTask?.cancel()
+        let task = Task { await self.performFetch() }
+        fetchTask = task
+        await task.value
+    }
+
+    private func performFetch() async {
         guard HKHealthStore.isHealthDataAvailable() else { return }
-        
+
         var calendar = Calendar.current
         calendar.firstWeekday = 2 // Monday = 2
-        
+
         let now = Date()
-        var weeks: [WeeklyMileage] = []
-        
-        // Calculate 16 weeks of data
-        for weekOffset in 0..<16 {
-            // Calculate the start of the week (Monday)
-            guard let weekStart = calendar.date(byAdding: .weekOfYear, value: -weekOffset, to: now),
-                  let mondayOfWeek = calendar.dateInterval(of: .weekOfYear, for: weekStart)?.start,
-                  let endOfSunday = calendar.date(byAdding: .day, value: 7, to: mondayOfWeek) else {
-                continue
-            }
-            
-            // Fetch distance for this week (Monday 00:00 to next Monday 00:00)
-            let distance = await fetchRunningDistance(from: mondayOfWeek, to: endOfSunday)
-            
-            let weekData = WeeklyMileage(
-                weekStartDate: mondayOfWeek,
-                weekEndDate: endOfSunday,
-                distanceInKm: distance
-            )
-            weeks.insert(weekData, at: 0) // Insert at beginning to maintain chronological order
-        }
-        
-        weeklyMileage = weeks
-    }
-    
-    // Fetch daily running mileage for the past 16 weeks
-    func fetchDailyMileage() async {
-        guard HKHealthStore.isHealthDataAvailable() else { return }
-        
-        var calendar = Calendar.current
-        calendar.firstWeekday = 2 // Monday = 2
-        
-        let now = Date()
-        var days: [DailyMileage] = []
-        
-        // Get the start of the current week (Monday)
-        guard let currentWeekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start else {
+        let numberOfWeeks = Self.numberOfWeeks
+
+        // Monday of the current week, and the Monday that begins the window.
+        guard let currentWeekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start,
+              let windowStart = calendar.date(byAdding: .weekOfYear, value: -(numberOfWeeks - 1), to: currentWeekStart) else {
             return
         }
-        
-        // Calculate 16 weeks = 112 days of data
-        let numberOfWeeks = 16
-        
+
+        // Fetch every relevant workout in the window once.
+        let workouts = await fetchWorkouts(from: windowStart, to: now)
+
+        // A newer fetch superseded this one while the query was running.
+        if Task.isCancelled { return }
+
+        // Sum distances into per-day buckets keyed by the workout's start day.
+        var metersByDay: [Date: Double] = [:]
+        for workout in workouts {
+            let day = calendar.startOfDay(for: workout.startDate)
+            let meters = workout.totalDistance?.doubleValue(for: .meter()) ?? 0
+            metersByDay[day, default: 0] += meters
+        }
+
+        var weeks: [WeeklyMileage] = []
+        var days: [DailyMileage] = []
+
         for weekOffset in 0..<numberOfWeeks {
-            // Get the Monday of this week
-            guard let weekStart = calendar.date(byAdding: .weekOfYear, value: -weekOffset, to: currentWeekStart) else {
+            guard let mondayOfWeek = calendar.date(byAdding: .weekOfYear, value: -weekOffset, to: currentWeekStart),
+                  let endOfWeek = calendar.date(byAdding: .day, value: 7, to: mondayOfWeek) else {
                 continue
             }
-            
-            // Iterate through each day of the week (0 = Monday, 6 = Sunday)
+
+            var weekMeters = 0.0
             for dayOfWeek in 0..<7 {
-                guard let targetDate = calendar.date(byAdding: .day, value: dayOfWeek, to: weekStart),
-                      let startOfDay = calendar.startOfDay(for: targetDate) as Date?,
-                      let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) else {
+                guard let targetDate = calendar.date(byAdding: .day, value: dayOfWeek, to: mondayOfWeek) else {
                     continue
                 }
-                
-                // Fetch distance for this day
-                let distance = await fetchRunningDistance(from: startOfDay, to: endOfDay)
-                
-                let dayData = DailyMileage(
+                let startOfDay = calendar.startOfDay(for: targetDate)
+                let dayMeters = metersByDay[startOfDay] ?? 0
+                weekMeters += dayMeters
+
+                days.append(DailyMileage(
                     date: startOfDay,
-                    distanceInKm: distance,
+                    distanceInKm: dayMeters / 1000.0,
                     weekOffset: weekOffset,
                     dayOfWeek: dayOfWeek
-                )
-                days.append(dayData)
+                ))
             }
+
+            weeks.insert(WeeklyMileage(
+                weekStartDate: mondayOfWeek,
+                weekEndDate: endOfWeek,
+                distanceInKm: weekMeters / 1000.0
+            ), at: 0) // Insert at beginning to maintain chronological order
         }
-        
-        // Sort by date (oldest to newest)
+
+        weeklyMileage = weeks
         dailyMileage = days.sorted { $0.date < $1.date }
     }
-    
+
     // MARK: Private Helpers
-    
-    private func fetchRunningDistance(from startDate: Date, to endDate: Date) async -> Double {
-        guard HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning) != nil else {
-            return 0.0
-        }
-        
+
+    /// Fetches all running (and optionally hiking) workouts overlapping the given range.
+    private func fetchWorkouts(from startDate: Date, to endDate: Date) async -> [HKWorkout] {
         // Predicate for running workouts (includes outdoor, treadmill, and trail)
         let runningPredicate = HKQuery.predicateForWorkouts(with: .running)
-        
+
         // Optionally include hiking workouts
         let workoutTypePredicate: NSPredicate
         if includeHiking {
@@ -147,13 +148,11 @@ class HealthKitManager: ObservableObject {
         } else {
             workoutTypePredicate = runningPredicate
         }
-        
-        // Predicate for date range - no options means workouts that overlap with the range
+
+        // Date range predicate - no options means workouts that overlap with the range
         let datePredicate = HKQuery.predicateForSamples(withStart: startDate, end: endDate, options: [])
-        
-        // Combine predicates with AND
         let compound = NSCompoundPredicate(andPredicateWithSubpredicates: [workoutTypePredicate, datePredicate])
-        
+
         return await withCheckedContinuation { continuation in
             let query = HKSampleQuery(
                 sampleType: HKObjectType.workoutType(),
@@ -162,21 +161,12 @@ class HealthKitManager: ObservableObject {
                 sortDescriptors: nil
             ) { _, samples, error in
                 guard let workouts = samples as? [HKWorkout], error == nil else {
-                    continuation.resume(returning: 0.0)
+                    continuation.resume(returning: [])
                     return
                 }
-                
-                // Sum up the distances from all running workouts
-                let totalMeters = workouts.reduce(0.0) { sum, workout in
-                    let distance = workout.totalDistance?.doubleValue(for: .meter()) ?? 0.0
-                    return sum + distance
-                }
-                
-                // Convert meters to kilometers
-                let kilometers = totalMeters / 1000.0
-                continuation.resume(returning: kilometers)
+                continuation.resume(returning: workouts)
             }
-            
+
             self.healthStore.execute(query)
         }
     }
@@ -184,35 +174,44 @@ class HealthKitManager: ObservableObject {
 
 // MARK: - Weekly Mileage Model
 
+// DateFormatter creation is expensive, so cache the ones used in list/chart
+// rendering rather than allocating a new formatter on every property access.
+private let weekLabelFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "MMM d"
+    return f
+}()
+
+private let weekRangeFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "d MMM"
+    return f
+}()
+
 struct WeeklyMileage: Identifiable {
     let id = UUID()
     let weekStartDate: Date
     let weekEndDate: Date
     let distanceInKm: Double
-    
+
     // Format for display (e.g., "Mar 15")
     var weekLabel: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MMM d"
-        return formatter.string(from: weekStartDate)
+        weekLabelFormatter.string(from: weekStartDate)
     }
-    
+
     // Week range format (e.g., "Week 15 Mar to 21 Mar")
     var weekRangeLabel: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "d MMM"
-        
-        let startStr = formatter.string(from: weekStartDate)
-        
+        let startStr = weekRangeFormatter.string(from: weekStartDate)
+
         // Calculate the actual end date (Sunday)
         guard let actualEndDate = Calendar.current.date(byAdding: .day, value: -1, to: weekEndDate) else {
-            return "Week \(startStr) to \(formatter.string(from: weekEndDate))"
+            return "Week \(startStr) to \(weekRangeFormatter.string(from: weekEndDate))"
         }
-        
-        let endStr = formatter.string(from: actualEndDate)
+
+        let endStr = weekRangeFormatter.string(from: actualEndDate)
         return "Week \(startStr) to \(endStr)"
     }
-    
+
     // Week number for reference
     var weekNumber: Int {
         Calendar.current.component(.weekOfYear, from: weekStartDate)
@@ -221,18 +220,21 @@ struct WeeklyMileage: Identifiable {
 
 // MARK: - Daily Mileage Model
 
+private let dailyDateLabelFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "EEE, MMM d"
+    return f
+}()
+
 struct DailyMileage: Identifiable {
     let id = UUID()
     let date: Date
     let distanceInKm: Double
     let weekOffset: Int // 0 = current week, 1 = last week, etc.
     let dayOfWeek: Int  // 0 = Monday, 6 = Sunday
-    
+
     // Format for display (e.g., "Mon, Mar 15")
     var dateLabel: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEE, MMM d"
-        return formatter.string(from: date)
+        dailyDateLabelFormatter.string(from: date)
     }
 }
-

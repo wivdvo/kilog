@@ -4,18 +4,33 @@
 //
 
 import Foundation
-import Combine
+import Observation
 
 // MARK: - Weekly Goal Manager
 
 @MainActor
-class WeeklyGoalManager: ObservableObject {
-    @Published private(set) var weeklyGoals: [String: Double] = [:]
-    @Published private(set) var completedWeeks: Set<String> = []
+@Observable
+class WeeklyGoalManager {
+    private(set) var weeklyGoals: [String: Double] = [:]
+    private(set) var completedWeeks: Set<String> = []
     
     private let userDefaultsKey = "weeklyGoals"
     private let completedWeeksKey = "completedWeeks"
-    
+
+    // Cached rather than re-allocated on every key computation — DateFormatter
+    // creation is expensive and these run inside streak/render hot paths.
+    private static let keyFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+
+    private static var mondayCalendar: Calendar {
+        var cal = Calendar.current
+        cal.firstWeekday = 2 // Monday
+        return cal
+    }
+
     init() {
         loadFromUserDefaults()
         cleanupOldGoals()
@@ -48,11 +63,6 @@ class WeeklyGoalManager: ObservableObject {
     /// Assess completed weeks based on actual mileage vs goals.
     /// Call this whenever weekly mileage data updates.
     func assessCompletedWeeks(weeklyMileage: [WeeklyMileage]) {
-        var calendar = Calendar.current
-        calendar.firstWeekday = 2
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        
         // Only assess weeks that have ended (not the current week)
         let now = Date()
         var changed = false
@@ -79,19 +89,17 @@ class WeeklyGoalManager: ObservableObject {
     
     /// Current streak: number of consecutive completed weeks ending at the most recent past week.
     var currentStreak: Int {
-        var calendar = Calendar.current
-        calendar.firstWeekday = 2
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        
+        let calendar = Self.mondayCalendar
+        let formatter = Self.keyFormatter
+
         guard let currentWeekStart = calendar.dateInterval(of: .weekOfYear, for: Date())?.start else {
             return 0
         }
-        
+
         var streak = 0
         // Start from the week before the current week and go backwards
         var checkDate = calendar.date(byAdding: .weekOfYear, value: -1, to: currentWeekStart)!
-        
+
         while true {
             let key = formatter.string(from: checkDate)
             // Only count weeks that had a goal set
@@ -111,33 +119,45 @@ class WeeklyGoalManager: ObservableObject {
             }
             checkDate = calendar.date(byAdding: .weekOfYear, value: -1, to: checkDate)!
         }
-        
+
         return streak
     }
-    
+
     /// Longest streak ever achieved.
+    ///
+    /// Walks consecutive calendar weeks from the earliest goal week to the most
+    /// recent one, using the same rules as `currentStreak`: a completed goal
+    /// week extends the streak, a missed goal week resets it, and a week with no
+    /// goal is skipped without breaking the streak. This keeps the two stats
+    /// consistent (previously `longestStreak` treated non-adjacent goal weeks as
+    /// consecutive, which could disagree with `currentStreak`).
     var longestStreak: Int {
-        var calendar = Calendar.current
-        calendar.firstWeekday = 2
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        
-        // Get all week keys that had goals, sorted chronologically
-        let sortedGoalWeeks = weeklyGoals.keys.sorted()
-        guard !sortedGoalWeeks.isEmpty else { return 0 }
-        
+        let calendar = Self.mondayCalendar
+        let formatter = Self.keyFormatter
+
+        // Earliest and latest weeks that ever had a goal, as week-start dates.
+        let goalDates = weeklyGoals.keys.compactMap { formatter.date(from: $0) }
+        guard let earliest = goalDates.min(), let latest = goalDates.max() else { return 0 }
+
         var longest = 0
         var current = 0
-        
-        for key in sortedGoalWeeks {
-            if completedWeeks.contains(key) {
-                current += 1
-                longest = max(longest, current)
-            } else {
-                current = 0
+        var checkDate = earliest
+
+        while checkDate <= latest {
+            let key = formatter.string(from: checkDate)
+            if weeklyGoals[key] != nil {
+                if completedWeeks.contains(key) {
+                    current += 1
+                    longest = max(longest, current)
+                } else {
+                    current = 0
+                }
             }
+            // Weeks without a goal are skipped without breaking the streak.
+            guard let next = calendar.date(byAdding: .weekOfYear, value: 1, to: checkDate) else { break }
+            checkDate = next
         }
-        
+
         return longest
     }
     
@@ -148,8 +168,7 @@ class WeeklyGoalManager: ObservableObject {
     // MARK: Cleanup
 
     private func cleanupOldGoals() {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
+        let formatter = Self.keyFormatter
         guard let cutoff = Calendar.current.date(byAdding: .weekOfYear, value: -16, to: Date()) else { return }
         let before = weeklyGoals.count
         weeklyGoals = weeklyGoals.filter { key, _ in
@@ -164,16 +183,10 @@ class WeeklyGoalManager: ObservableObject {
     // MARK: Persistence
     
     private func weekKey(for date: Date) -> String {
-        var calendar = Calendar.current
-        calendar.firstWeekday = 2 // Monday
-        
-        guard let weekStart = calendar.dateInterval(of: .weekOfYear, for: date)?.start else {
+        guard let weekStart = Self.mondayCalendar.dateInterval(of: .weekOfYear, for: date)?.start else {
             return ""
         }
-        
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: weekStart)
+        return Self.keyFormatter.string(from: weekStart)
     }
     
     private func saveToUserDefaults() {

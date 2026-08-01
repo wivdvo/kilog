@@ -5,11 +5,19 @@
 
 import SwiftUI
 
+// Cached formatter shared by the goal views — avoids allocating a new
+// DateFormatter for every row on every render.
+private let weekKeyFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "yyyy-MM-dd"
+    return f
+}()
+
 // MARK: - Weekly Goals View
 
 struct WeeklyGoalsView: View {
     let weeklyMileage: [WeeklyMileage]
-    @ObservedObject var goalManager: WeeklyGoalManager
+    var goalManager: WeeklyGoalManager
     var showDoneButton: Bool = false
     
     @State private var editingGoals: [String: String] = [:]
@@ -26,9 +34,7 @@ struct WeeklyGoalsView: View {
     // MARK: Helpers
     
     private func weekKey(for date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: date)
+        weekKeyFormatter.string(from: date)
     }
     
     private func isWeekEditable(_ week: WeeklyMileage) -> Bool {
@@ -39,18 +45,18 @@ struct WeeklyGoalsView: View {
     }
 
     private func saveAllPendingEdits() {
+        // Index weeks by key once rather than re-scanning (and re-allocating a
+        // formatter) for every pending edit.
+        let weeksByKey = Dictionary(
+            allWeeksForGoalSetting.map { (weekKeyFormatter.string(from: $0.weekStartDate), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         for (weekKey, text) in editingGoals {
-            let allWeeks = allWeeksForGoalSetting
-            if let week = allWeeks.first(where: {
-                let formatter = DateFormatter()
-                formatter.dateFormat = "yyyy-MM-dd"
-                return formatter.string(from: $0.weekStartDate) == weekKey
-            }) {
-                if text.isEmpty {
-                    goalManager.setGoal(for: week.weekStartDate, goal: nil)
-                } else if let goalValue = Double(text), goalValue > 0 {
-                    goalManager.setGoal(for: week.weekStartDate, goal: goalValue)
-                }
+            guard let week = weeksByKey[weekKey] else { continue }
+            if text.isEmpty {
+                goalManager.setGoal(for: week.weekStartDate, goal: nil)
+            } else if let goalValue = Double(text), goalValue > 0 {
+                goalManager.setGoal(for: week.weekStartDate, goal: goalValue)
             }
         }
         editingGoals.removeAll()
@@ -172,7 +178,7 @@ struct WeeklyGoalsView: View {
 
 struct WeekGoalRow: View {
     let week: WeeklyMileage
-    @ObservedObject var goalManager: WeeklyGoalManager
+    var goalManager: WeeklyGoalManager
     @Binding var editingGoals: [String: String]
     var focusedField: FocusState<String?>.Binding
     var isFutureWeek: Bool = false
@@ -187,9 +193,7 @@ struct WeekGoalRow: View {
     }
     
     private var weekKey: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: week.weekStartDate)
+        weekKeyFormatter.string(from: week.weekStartDate)
     }
     
     private var currentGoal: Double? {

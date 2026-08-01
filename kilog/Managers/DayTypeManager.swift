@@ -4,7 +4,7 @@
 //
 
 import Foundation
-import Combine
+import Observation
 
 // MARK: - Day Type Enum
 
@@ -27,8 +27,9 @@ enum DayType: String, CaseIterable {
 // MARK: - Day Type Manager
 
 @MainActor
-class DayTypeManager: ObservableObject {
-    @Published private(set) var dayTypes: [String: DayType] = [:]
+@Observable
+class DayTypeManager {
+    private(set) var dayTypes: [String: DayType] = [:]
     
     private let userDefaultsKey = "dayTypes"
     

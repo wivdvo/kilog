@@ -8,12 +8,12 @@ import SwiftUI
 // MARK: - Main Tab View
 
 struct MainTabView: View {
-    @ObservedObject var healthKitManager: HealthKitManager
-    @ObservedObject var dayTypeManager: DayTypeManager
-    @ObservedObject var weeklyGoalManager: WeeklyGoalManager
-    @ObservedObject var settingsManager: SettingsManager
-    @ObservedObject var raceManager: RaceManager
-    @ObservedObject var backupManager: BackupManager
+    var healthKitManager: HealthKitManager
+    var dayTypeManager: DayTypeManager
+    var weeklyGoalManager: WeeklyGoalManager
+    var settingsManager: SettingsManager
+    var raceManager: RaceManager
+    var backupManager: BackupManager
     @State private var selectedTab = 0
     
     var body: some View {
@@ -56,6 +56,11 @@ struct MainTabView: View {
         .tint(settingsManager.primaryColor)
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
+        // iOS 27 changed the navigation bar's default scroll edge effect from
+        // .soft to .hard (a sharp cutoff with a dividing line). Pin it back to
+        // .soft so content fades smoothly under the top bar, matching the
+        // iOS 26 look and blending with the app's fixed gray background.
+        .scrollEdgeEffectStyle(.soft, for: .top)
     }
 }
 

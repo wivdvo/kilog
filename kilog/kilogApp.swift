@@ -9,12 +9,12 @@ import SwiftUI
 
 @main
 struct kilogApp: App {
-    @StateObject private var healthKitManager = HealthKitManager()
-    @StateObject private var dayTypeManager = DayTypeManager()
-    @StateObject private var weeklyGoalManager = WeeklyGoalManager()
-    @StateObject private var settingsManager = SettingsManager()
-    @StateObject private var raceManager = RaceManager()
-    @StateObject private var backupManager = BackupManager()
+    @State private var healthKitManager = HealthKitManager()
+    @State private var dayTypeManager = DayTypeManager()
+    @State private var weeklyGoalManager = WeeklyGoalManager()
+    @State private var settingsManager = SettingsManager()
+    @State private var raceManager = RaceManager()
+    @State private var backupManager = BackupManager()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -32,12 +32,14 @@ struct kilogApp: App {
                 healthKitManager.includeHiking = newValue
                 Task {
                     await healthKitManager.refreshData()
+                    weeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.weeklyMileage)
                 }
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active && healthKitManager.isAuthorized {
                     Task {
                         await healthKitManager.refreshData()
+                        weeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.weeklyMileage)
                     }
                 }
                 if newPhase == .background && backupManager.isBackupEnabled {

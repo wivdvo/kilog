@@ -7,14 +7,20 @@ import SwiftUI
 import Charts
 import HealthKit
 
+private let currentWeekKeyFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.dateFormat = "yyyy-MM-dd"
+    return f
+}()
+
 // MARK: - Home View
 
 struct HomeView: View {
-    @ObservedObject var healthKitManager: HealthKitManager
-    @ObservedObject var dayTypeManager: DayTypeManager
-    @ObservedObject var weeklyGoalManager: WeeklyGoalManager
-    @ObservedObject var settingsManager: SettingsManager
-    @ObservedObject var raceManager: RaceManager
+    var healthKitManager: HealthKitManager
+    var dayTypeManager: DayTypeManager
+    var weeklyGoalManager: WeeklyGoalManager
+    var settingsManager: SettingsManager
+    var raceManager: RaceManager
     @Binding var selectedTab: Int
     @State private var selectedDate: Date?
     @State private var previousSelectedWeekId: UUID?
@@ -41,9 +47,7 @@ struct HomeView: View {
     
     private var currentWeekKey: String {
         guard let currentWeek = currentWeek else { return "" }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: currentWeek.weekStartDate)
+        return currentWeekKeyFormatter.string(from: currentWeek.weekStartDate)
     }
     
     private var isSunday: Bool {
@@ -51,10 +55,6 @@ struct HomeView: View {
     }
 
     private var shouldShowGoalBanner: Bool {
-        if lastCheckedWeek != currentWeekKey {
-            hasClosedGoalBanner = false
-        }
-
         guard let currentWeek = currentWeek else { return false }
         let hasNoGoal = weeklyGoalManager.getGoal(for: currentWeek.weekStartDate) == nil
 
@@ -69,6 +69,13 @@ struct HomeView: View {
     
     // MARK: Helpers
     
+    // Subtitle shown beside the inline navigation title (iOS 26+). Empty when the
+    // large-title header is in use or there's no upcoming race.
+    private var inlineSubtitle: String {
+        guard !settingsManager.useLargeTitle, let race = raceManager.soonestUpcomingRace else { return "" }
+        return raceCountdownText(days: raceManager.daysUntil(race))
+    }
+
     private func raceCountdownText(days: Int) -> String {
         if days == 0 {
             return "Race Day!"
@@ -131,7 +138,7 @@ struct HomeView: View {
                         .padding()
                         .background(Color(white: 0.18))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
-                        
+
                     } else {
                         HealthAccessPrompt(healthKitManager: healthKitManager)
                     }
@@ -140,31 +147,20 @@ struct HomeView: View {
             }
             .background(Color(white: 0.12))
             .navigationTitle(settingsManager.useLargeTitle ? "" : "kilog")
-            .toolbar {
-                if !settingsManager.useLargeTitle {
-                    ToolbarItem(placement: .principal) {
-                        if let race = raceManager.soonestUpcomingRace {
-                            HStack {
-                                Text("kilog")
-                                    .font(.headline)
-
-                                Spacer()
-
-                                Text(raceCountdownText(days: raceManager.daysUntil(race)))
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } else {
-                            Text("kilog")
-                                .font(.headline)
-                        }
-                    }
-                }
-            }
+            .navigationSubtitle(inlineSubtitle)
             .toolbarTitleDisplayMode(.inline)
             .task {
                 if HKHealthStore.isHealthDataAvailable() {
                     await healthKitManager.requestAuthorization()
+                    weeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.weeklyMileage)
+                }
+            }
+            // Re-show the banner when a new week begins (a week the user hasn't
+            // already dismissed the banner for). Runs on appear and on each week
+            // change — not during body evaluation, where mutating state is unsafe.
+            .onChange(of: currentWeekKey, initial: true) { _, newKey in
+                if lastCheckedWeek != newKey {
+                    hasClosedGoalBanner = false
                 }
             }
         }
@@ -174,9 +170,9 @@ struct HomeView: View {
 // MARK: - Weekly Distance Chart
 
 private struct WeeklyDistanceChart: View {
-    @ObservedObject var healthKitManager: HealthKitManager
-    @ObservedObject var weeklyGoalManager: WeeklyGoalManager
-    @ObservedObject var settingsManager: SettingsManager
+    var healthKitManager: HealthKitManager
+    var weeklyGoalManager: WeeklyGoalManager
+    var settingsManager: SettingsManager
     @Binding var selectedDate: Date?
     let selectedWeek: WeeklyMileage?
     
@@ -272,7 +268,7 @@ private struct WeeklyDistanceChart: View {
 
 private struct WeekSelectionInfo: View {
     let week: WeeklyMileage
-    @ObservedObject var weeklyGoalManager: WeeklyGoalManager
+    var weeklyGoalManager: WeeklyGoalManager
     
     private var weekGoal: Double? {
         weeklyGoalManager.getGoal(for: week.weekStartDate)
@@ -386,7 +382,7 @@ struct GoalBannerView: View {
 // MARK: - Health Access Prompt
 
 private struct HealthAccessPrompt: View {
-    @ObservedObject var healthKitManager: HealthKitManager
+    var healthKitManager: HealthKitManager
     
     var body: some View {
         VStack(spacing: 16) {

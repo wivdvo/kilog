@@ -9,12 +9,12 @@ import UniformTypeIdentifiers
 // MARK: - Settings View
 
 struct SettingsView: View {
-    @ObservedObject var settingsManager: SettingsManager
-    @ObservedObject var backupManager: BackupManager
-    @ObservedObject var dayTypeManager: DayTypeManager
-    @ObservedObject var weeklyGoalManager: WeeklyGoalManager
-    @ObservedObject var raceManager: RaceManager
-    @ObservedObject var healthKitManager: HealthKitManager
+    @Bindable var settingsManager: SettingsManager
+    var backupManager: BackupManager
+    var dayTypeManager: DayTypeManager
+    var weeklyGoalManager: WeeklyGoalManager
+    var raceManager: RaceManager
+    var healthKitManager: HealthKitManager
     @AppStorage("hasClosedGoalBanner") private var hasClosedGoalBanner = false
     @State private var showFolderPicker = false
     @State private var showRestorePicker = false
@@ -238,7 +238,7 @@ struct SettingsView: View {
 // MARK: - Color Settings View
 
 struct ColorSettingsView: View {
-    @ObservedObject var settingsManager: SettingsManager
+    @Bindable var settingsManager: SettingsManager
 
     var body: some View {
         List {

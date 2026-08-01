@@ -8,7 +8,7 @@ import SwiftUI
 // MARK: - Race View
 
 struct RaceView: View {
-    @ObservedObject var raceManager: RaceManager
+    var raceManager: RaceManager
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingAddRace = false
     
@@ -497,7 +497,7 @@ private struct PinnedResultsSection: View {
 // MARK: - Add Race View
 
 struct AddRaceView: View {
-    @ObservedObject var raceManager: RaceManager
+    var raceManager: RaceManager
     @Binding var isPresented: Bool
     @State private var raceName = ""
     @State private var raceDate = Date()

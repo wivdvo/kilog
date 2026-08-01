@@ -4,7 +4,7 @@
 //
 
 import SwiftUI
-import Combine
+import Observation
 
 // MARK: - Backup Data Model
 
@@ -30,10 +30,11 @@ struct BackupData: Codable {
 // MARK: - Backup Manager
 
 @MainActor
-class BackupManager: ObservableObject {
-    @Published var isBackupEnabled: Bool = false
-    @Published var lastBackupDate: Date?
-    @Published var backupFolderName: String?
+@Observable
+class BackupManager {
+    var isBackupEnabled: Bool = false
+    var lastBackupDate: Date?
+    var backupFolderName: String?
 
     private let bookmarkKey = "backup_folderBookmark"
     private let lastBackupDateKey = "backup_lastDate"

@@ -9,8 +9,8 @@ import SwiftUI
 
 struct DailyDistanceView: View {
     let dailyMileage: [DailyMileage]
-    @ObservedObject var dayTypeManager: DayTypeManager
-    @ObservedObject var settingsManager: SettingsManager
+    var dayTypeManager: DayTypeManager
+    var settingsManager: SettingsManager
 
     private let daysOfWeek = ["M", "T", "W", "T", "F", "S", "S"]
     private let numberOfWeeks = 16
@@ -102,7 +102,7 @@ private let weekLabelFormatter: DateFormatter = {
 struct WeekRow: View {
     let weekData: [DailyMileage]
     let weekOffset: Int
-    @ObservedObject var dayTypeManager: DayTypeManager
+    var dayTypeManager: DayTypeManager
     let distanceScaling: (globalMin: Double, maxByType: [DayType: Double])
     let useUniformShapes: Bool
     let primaryColor: Color
