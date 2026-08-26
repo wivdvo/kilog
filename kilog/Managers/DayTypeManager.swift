@@ -66,11 +66,17 @@ class DayTypeManager {
         Self.dateKeyFormatter.string(from: date)
     }
     
+    /// Reload day types from local defaults (after an iCloud sync merge).
+    func reload() {
+        loadFromUserDefaults()
+    }
+
     private func saveToUserDefaults() {
         let dict = dayTypes.mapValues { $0.rawValue }
         UserDefaults.standard.set(dict, forKey: userDefaultsKey)
+        CloudSyncManager.store.set(dict, forKey: userDefaultsKey)
     }
-    
+
     private func loadFromUserDefaults() {
         guard let dict = UserDefaults.standard.dictionary(forKey: userDefaultsKey) as? [String: String] else {
             return

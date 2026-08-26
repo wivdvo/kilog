@@ -83,12 +83,18 @@ class RaceManager {
     
     // MARK: Persistence
     
+    /// Reload races from local defaults (after an iCloud sync merge).
+    func reload() {
+        loadFromUserDefaults()
+    }
+
     private func saveToUserDefaults() {
         if let data = try? JSONEncoder().encode(races) {
             UserDefaults.standard.set(data, forKey: userDefaultsKey)
+            CloudSyncManager.store.set(data, forKey: userDefaultsKey)
         }
     }
-    
+
     private func loadFromUserDefaults() {
         if let data = UserDefaults.standard.data(forKey: userDefaultsKey),
            let decoded = try? JSONDecoder().decode([Race].self, from: data) {

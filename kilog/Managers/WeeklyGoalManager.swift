@@ -13,9 +13,16 @@ import Observation
 class WeeklyGoalManager {
     private(set) var weeklyGoals: [String: Double] = [:]
     private(set) var completedWeeks: Set<String> = []
-    
+
+    /// Optional fallback goal applied to any week without an explicit goal.
+    /// Persisted separately from per-week goals; `nil` means unset.
+    var defaultWeeklyGoal: Double? {
+        didSet { saveDefaultGoal() }
+    }
+
     private let userDefaultsKey = "weeklyGoals"
     private let completedWeeksKey = "completedWeeks"
+    private let defaultGoalKey = "defaultWeeklyGoal"
 
     // Cached rather than re-allocated on every key computation — DateFormatter
     // creation is expensive and these run inside streak/render hot paths.
@@ -52,6 +59,20 @@ class WeeklyGoalManager {
         let key = weekKey(for: date)
         return weeklyGoals[key]
     }
+
+    /// The goal that actually applies to a week: an explicit per-week goal if
+    /// set, otherwise the default weekly goal. Used for chart markers, streaks
+    /// and completion assessment. `getGoal(for:)` stays explicit-only so the
+    /// "set a goal" banner keeps prompting even when only a default is set.
+    func effectiveGoal(for date: Date) -> Double? {
+        if let explicit = getGoal(for: date) {
+            return explicit
+        }
+        if let def = defaultWeeklyGoal, def > 0 {
+            return def
+        }
+        return nil
+    }
     
     func restoreCompletedWeeks(_ weeks: [String]) {
         completedWeeks = Set(weeks)
@@ -70,7 +91,7 @@ class WeeklyGoalManager {
         for week in weeklyMileage {
             guard week.weekEndDate <= now else { continue }
             let key = weekKey(for: week.weekStartDate)
-            guard let goal = weeklyGoals[key] else { continue }
+            guard let goal = effectiveGoal(for: week.weekStartDate) else { continue }
             
             let achieved = week.distanceInKm >= goal
             if achieved && !completedWeeks.contains(key) {
@@ -102,8 +123,8 @@ class WeeklyGoalManager {
 
         while true {
             let key = formatter.string(from: checkDate)
-            // Only count weeks that had a goal set
-            if weeklyGoals[key] != nil {
+            // Only count weeks that had a goal (explicit or default)
+            if effectiveGoal(for: checkDate) != nil {
                 if completedWeeks.contains(key) {
                     streak += 1
                 } else {
@@ -136,7 +157,10 @@ class WeeklyGoalManager {
         let formatter = Self.keyFormatter
 
         // Earliest and latest weeks that ever had a goal, as week-start dates.
-        let goalDates = weeklyGoals.keys.compactMap { formatter.date(from: $0) }
+        // Include assessed (completed) weeks so a default-only goal — which has
+        // no entry in `weeklyGoals` — still contributes to the range.
+        let goalKeys = Set(weeklyGoals.keys).union(completedWeeks)
+        let goalDates = goalKeys.compactMap { formatter.date(from: $0) }
         guard let earliest = goalDates.min(), let latest = goalDates.max() else { return 0 }
 
         var longest = 0
@@ -145,7 +169,7 @@ class WeeklyGoalManager {
 
         while checkDate <= latest {
             let key = formatter.string(from: checkDate)
-            if weeklyGoals[key] != nil {
+            if effectiveGoal(for: checkDate) != nil {
                 if completedWeeks.contains(key) {
                     current += 1
                     longest = max(longest, current)
@@ -161,8 +185,15 @@ class WeeklyGoalManager {
         return longest
     }
     
+    /// Reload goals from local defaults (after an iCloud sync merge).
+    func reload() {
+        loadFromUserDefaults()
+    }
+
     private func saveCompletedWeeks() {
-        UserDefaults.standard.set(Array(completedWeeks), forKey: completedWeeksKey)
+        let weeks = Array(completedWeeks)
+        UserDefaults.standard.set(weeks, forKey: completedWeeksKey)
+        CloudSyncManager.store.set(weeks, forKey: completedWeeksKey)
     }
     
     // MARK: Cleanup
@@ -191,14 +222,29 @@ class WeeklyGoalManager {
     
     private func saveToUserDefaults() {
         UserDefaults.standard.set(weeklyGoals, forKey: userDefaultsKey)
+        CloudSyncManager.store.set(weeklyGoals, forKey: userDefaultsKey)
     }
-    
+
+    private func saveDefaultGoal() {
+        if let goal = defaultWeeklyGoal, goal > 0 {
+            UserDefaults.standard.set(goal, forKey: defaultGoalKey)
+            CloudSyncManager.store.set(goal, forKey: defaultGoalKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: defaultGoalKey)
+            CloudSyncManager.store.removeObject(forKey: defaultGoalKey)
+        }
+    }
+
     private func loadFromUserDefaults() {
         if let dict = UserDefaults.standard.dictionary(forKey: userDefaultsKey) as? [String: Double] {
             weeklyGoals = dict
         }
         if let arr = UserDefaults.standard.stringArray(forKey: completedWeeksKey) {
             completedWeeks = Set(arr)
+        }
+        if UserDefaults.standard.object(forKey: defaultGoalKey) != nil {
+            let goal = UserDefaults.standard.double(forKey: defaultGoalKey)
+            if goal > 0 { defaultWeeklyGoal = goal }
         }
     }
 }

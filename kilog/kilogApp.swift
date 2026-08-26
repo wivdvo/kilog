@@ -14,7 +14,7 @@ struct kilogApp: App {
     @State private var weeklyGoalManager = WeeklyGoalManager()
     @State private var settingsManager = SettingsManager()
     @State private var raceManager = RaceManager()
-    @State private var backupManager = BackupManager()
+    @State private var cloudSyncManager = CloudSyncManager()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -24,8 +24,7 @@ struct kilogApp: App {
                 dayTypeManager: dayTypeManager,
                 weeklyGoalManager: weeklyGoalManager,
                 settingsManager: settingsManager,
-                raceManager: raceManager,
-                backupManager: backupManager
+                raceManager: raceManager
             )
             .preferredColorScheme(.dark)
             .onChange(of: settingsManager.includeHiking) { _, newValue in
@@ -36,23 +35,27 @@ struct kilogApp: App {
                 }
             }
             .onChange(of: scenePhase) { _, newPhase in
-                if newPhase == .active && healthKitManager.isAuthorized {
-                    Task {
-                        await healthKitManager.refreshData()
-                        weeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.weeklyMileage)
+                if newPhase == .active {
+                    cloudSyncManager.synchronize()
+                    if healthKitManager.isAuthorized {
+                        Task {
+                            await healthKitManager.refreshData()
+                            weeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.weeklyMileage)
+                        }
                     }
                 }
-                if newPhase == .background && backupManager.isBackupEnabled {
-                    backupManager.performBackup(
-                        dayTypeManager: dayTypeManager,
-                        weeklyGoalManager: weeklyGoalManager,
-                        raceManager: raceManager,
-                        settingsManager: settingsManager
-                    )
+                if newPhase == .background {
+                    cloudSyncManager.synchronize()
                 }
             }
             .task {
                 healthKitManager.includeHiking = settingsManager.includeHiking
+                cloudSyncManager.start(
+                    dayTypeManager: dayTypeManager,
+                    weeklyGoalManager: weeklyGoalManager,
+                    raceManager: raceManager,
+                    settingsManager: settingsManager
+                )
             }
         }
     }

@@ -69,13 +69,6 @@ struct HomeView: View {
     
     // MARK: Helpers
     
-    // Subtitle shown beside the inline navigation title (iOS 26+). Empty when the
-    // large-title header is in use or there's no upcoming race.
-    private var inlineSubtitle: String {
-        guard !settingsManager.useLargeTitle, let race = raceManager.soonestUpcomingRace else { return "" }
-        return raceCountdownText(days: raceManager.daysUntil(race))
-    }
-
     private func raceCountdownText(days: Int) -> String {
         if days == 0 {
             return "Race Day!"
@@ -95,17 +88,15 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    if settingsManager.useLargeTitle {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("kilog")
-                                .font(.largeTitle)
-                                .bold()
-                            Spacer()
-                            if let race = raceManager.soonestUpcomingRace {
-                                Text(raceCountdownText(days: raceManager.daysUntil(race)))
-                                    .font(.title2)
-                                    .foregroundStyle(.secondary)
-                            }
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("kilog")
+                            .font(.largeTitle)
+                            .bold()
+                        Spacer()
+                        if let race = raceManager.soonestUpcomingRace {
+                            Text(raceCountdownText(days: raceManager.daysUntil(race)))
+                                .font(.title2)
+                                .foregroundStyle(.secondary)
                         }
                     }
 
@@ -146,8 +137,7 @@ struct HomeView: View {
                 .padding()
             }
             .background(Color(white: 0.12))
-            .navigationTitle(settingsManager.useLargeTitle ? "" : "kilog")
-            .navigationSubtitle(inlineSubtitle)
+            .navigationTitle("")
             .toolbarTitleDisplayMode(.inline)
             .task {
                 if HKHealthStore.isHealthDataAvailable() {
@@ -190,7 +180,9 @@ private struct WeeklyDistanceChart: View {
             } else {
                 Chart {
                     ForEach(healthKitManager.weeklyMileage) { week in
-                        // Goal markers (behind the line)
+                        // Goal markers (behind the line) — only for explicit
+                        // per-week goals; the default goal is intentionally not
+                        // drawn as a diamond.
                         if let goal = weeklyGoalManager.getGoal(for: week.weekStartDate),
                            !settingsManager.hideGoalMarkersWhenMet || goal > week.distanceInKm {
                             PointMark(
@@ -271,7 +263,7 @@ private struct WeekSelectionInfo: View {
     var weeklyGoalManager: WeeklyGoalManager
     
     private var weekGoal: Double? {
-        weeklyGoalManager.getGoal(for: week.weekStartDate)
+        weeklyGoalManager.effectiveGoal(for: week.weekStartDate)
     }
     
     private var goalAchieved: Bool {

@@ -13,7 +13,6 @@ struct MainTabView: View {
     var weeklyGoalManager: WeeklyGoalManager
     var settingsManager: SettingsManager
     var raceManager: RaceManager
-    var backupManager: BackupManager
     @State private var selectedTab = 0
     
     var body: some View {
@@ -45,7 +44,6 @@ struct MainTabView: View {
             Tab("Settings", systemImage: "gearshape", value: 3) {
                 SettingsView(
                     settingsManager: settingsManager,
-                    backupManager: backupManager,
                     dayTypeManager: dayTypeManager,
                     weeklyGoalManager: weeklyGoalManager,
                     raceManager: raceManager,
@@ -72,8 +70,7 @@ struct MainTabView: View {
         dayTypeManager: DayTypeManager(),
         weeklyGoalManager: WeeklyGoalManager(),
         settingsManager: SettingsManager(),
-        raceManager: RaceManager(),
-        backupManager: BackupManager()
+        raceManager: RaceManager()
     )
     .preferredColorScheme(.dark)
 }

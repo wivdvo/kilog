@@ -4,45 +4,51 @@
 //
 
 import SwiftUI
-import UniformTypeIdentifiers
 
 // MARK: - Settings View
 
 struct SettingsView: View {
     @Bindable var settingsManager: SettingsManager
-    var backupManager: BackupManager
     var dayTypeManager: DayTypeManager
     var weeklyGoalManager: WeeklyGoalManager
     var raceManager: RaceManager
     var healthKitManager: HealthKitManager
-    @AppStorage("hasClosedGoalBanner") private var hasClosedGoalBanner = false
-    @State private var showFolderPicker = false
-    @State private var showRestorePicker = false
-    @State private var showRestoreAlert = false
-    @State private var restoreError: String?
     @State private var showCopiedConfirmation = false
+
+    // Binding into the manager's optional default goal. NumberField isolates the
+    // per-keystroke work, so it's safe to write straight through here; it only
+    // fires on commit (focus loss), not on every character.
+    private var defaultGoalBinding: Binding<Double?> {
+        Binding(
+            get: { weeklyGoalManager.defaultWeeklyGoal },
+            set: { weeklyGoalManager.defaultWeeklyGoal = $0 }
+        )
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    NavigationLink {
-                        ColorSettingsView(settingsManager: settingsManager)
-                    } label: {
-                        HStack {
-                            Text("Colors")
-                            Spacer()
-                            HStack(spacing: 4) {
-                                Circle().fill(settingsManager.primaryColor).frame(width: 12, height: 12)
-                                Circle().fill(settingsManager.workoutColor).frame(width: 12, height: 12)
-                                Circle().fill(settingsManager.raceColor).frame(width: 12, height: 12)
-                                Circle().fill(settingsManager.hikeColor).frame(width: 12, height: 12)
-                            }
+                    HStack {
+                        Text("Default Weekly Goal")
+                        Spacer()
+                        NumberField(placeholder: "None", value: defaultGoalBinding) {
+                            weeklyGoalManager.assessCompletedWeeks(
+                                weeklyMileage: healthKitManager.weeklyMileage
+                            )
                         }
+                        .frame(width: 100)
+                        Text("km")
+                            .foregroundStyle(.secondary)
                     }
                     .listRowBackground(Color(white: 0.18))
-                    Toggle("Large Title", isOn: $settingsManager.useLargeTitle)
-                        .listRowBackground(Color(white: 0.18))
+                } header: {
+                    Text("Weekly Goal")
+                } footer: {
+                    Text("Optional. Applied to any week where you haven't set a specific goal. You'll still be reminded to set a goal for the current week.")
+                }
+
+                Section {
                     Toggle("Uniform Shapes", isOn: $settingsManager.useUniformShapes)
                         .listRowBackground(Color(white: 0.18))
                     Toggle("Hide Met Goal Markers", isOn: $settingsManager.hideGoalMarkersWhenMet)
@@ -70,117 +76,14 @@ struct SettingsView: View {
                 } header: {
                     Text("Export")
                 } footer: {
-                    Text("Copies your running distance for the last 16 weeks to the clipboard.")
-                }
-
-                Section {
-                    if backupManager.isBackupEnabled {
-                        HStack {
-                            Text("Folder")
-                            Spacer()
-                            Text(backupManager.backupFolderName ?? "Unknown")
-                                .foregroundStyle(.secondary)
-                        }
-                        .listRowBackground(Color(white: 0.18))
-
-                        if let lastBackup = backupManager.lastBackupDate {
-                            HStack {
-                                Text("Last Backup")
-                                Spacer()
-                                Text(lastBackupText(from: lastBackup))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .listRowBackground(Color(white: 0.18))
-                        }
-
-                        Button("Change Folder") {
-                            showFolderPicker = true
-                        }
-                        .listRowBackground(Color(white: 0.18))
-
-                        Button("Backup Now") {
-                            backupManager.performBackup(
-                                dayTypeManager: dayTypeManager,
-                                weeklyGoalManager: weeklyGoalManager,
-                                raceManager: raceManager,
-                                settingsManager: settingsManager
-                            )
-                        }
-                        .listRowBackground(Color(white: 0.18))
-
-                        Button("Disable Auto-Backup", role: .destructive) {
-                            backupManager.disableBackup()
-                        }
-                        .listRowBackground(Color(white: 0.18))
-                    } else {
-                        Button("Enable Auto-Backup") {
-                            showFolderPicker = true
-                        }
-                        .listRowBackground(Color(white: 0.18))
-                    }
-                } header: {
-                    Text("Backup")
-                } footer: {
-                    Text("Automatically backs up your data when you leave the app. Choose a folder in iCloud Drive or Files to keep backups safe.")
-                }
-
-                Section {
-                    Button("Restore from Backup") {
-                        showRestorePicker = true
-                    }
-                    .listRowBackground(Color(white: 0.18))
-                } footer: {
-                    Text("Select a kilog_backup.json file to restore your data.")
-                }
-
-                Section {
-                    Button("Reset Goal Banner") {
-                        hasClosedGoalBanner = false
-                    }
-                    .listRowBackground(Color(white: 0.18))
-                } footer: {
-                    Text("Show the weekly goal reminder banner again on the home screen.")
+                    Text("Copies your running distance for the last 16 weeks to the clipboard in a plain text format that's handy for pasting into AI chatbots.")
                 }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .scrollContentBackground(.hidden)
-            .background(Color(white: 0.12))
-            .sheet(isPresented: $showFolderPicker) {
-                FolderPicker { url in
-                    if let url {
-                        backupManager.setBackupFolder(url: url)
-                    }
-                }
-            }
-            .sheet(isPresented: $showRestorePicker) {
-                RestoreFilePicker { url in
-                    if let url {
-                        do {
-                            try backupManager.restoreFromFile(
-                                url: url,
-                                dayTypeManager: dayTypeManager,
-                                weeklyGoalManager: weeklyGoalManager,
-                                raceManager: raceManager,
-                                settingsManager: settingsManager
-                            )
-                            restoreError = nil
-                        } catch {
-                            restoreError = error.localizedDescription
-                        }
-                        showRestoreAlert = true
-                    }
-                }
-            }
-            .alert("Restore", isPresented: $showRestoreAlert) {
-                Button("OK") {}
-            } message: {
-                if let error = restoreError {
-                    Text("Restore failed: \(error)")
-                } else {
-                    Text("Data restored successfully.")
-                }
-            }
+            .background(Color(white: 0.12).ignoresSafeArea())
+            .scrollDismissesKeyboard(.interactively)
         }
     }
 
@@ -210,118 +113,6 @@ struct SettingsView: View {
         showCopiedConfirmation = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             showCopiedConfirmation = false
-        }
-    }
-
-    private func lastBackupText(from date: Date) -> String {
-        let minutes = Int(-date.timeIntervalSinceNow) / 60
-        if minutes < 1 {
-            return "Just now"
-        } else if minutes == 1 {
-            return "1 minute ago"
-        } else if minutes < 60 {
-            return "\(minutes) minutes ago"
-        } else {
-            let hours = minutes / 60
-            if hours == 1 {
-                return "1 hour ago"
-            } else if hours < 24 {
-                return "\(hours) hours ago"
-            } else {
-                let days = hours / 24
-                return days == 1 ? "1 day ago" : "\(days) days ago"
-            }
-        }
-    }
-}
-
-// MARK: - Color Settings View
-
-struct ColorSettingsView: View {
-    @Bindable var settingsManager: SettingsManager
-
-    var body: some View {
-        List {
-            Section("Primary") {
-                ColorPicker("Primary Color", selection: $settingsManager.primaryColor, supportsOpacity: false)
-                    .listRowBackground(Color(white: 0.18))
-                ColorPicker("Goal Marker", selection: $settingsManager.goalDotColor, supportsOpacity: true)
-                    .listRowBackground(Color(white: 0.18))
-            }
-
-            Section("Run Types") {
-                ColorPicker("Workout", selection: $settingsManager.workoutColor, supportsOpacity: false)
-                    .listRowBackground(Color(white: 0.18))
-                ColorPicker("Race", selection: $settingsManager.raceColor, supportsOpacity: false)
-                    .listRowBackground(Color(white: 0.18))
-                ColorPicker("Hike", selection: $settingsManager.hikeColor, supportsOpacity: false)
-                    .listRowBackground(Color(white: 0.18))
-            }
-
-            Section {
-                Button("Reset to Defaults") {
-                    settingsManager.resetColors()
-                }
-                .listRowBackground(Color(white: 0.18))
-            }
-        }
-        .navigationTitle("Colors")
-        .navigationBarTitleDisplayMode(.inline)
-        .scrollContentBackground(.hidden)
-        .background(Color(white: 0.12))
-    }
-}
-
-// MARK: - Folder Picker
-
-struct FolderPicker: UIViewControllerRepresentable {
-    var onPick: (URL?) -> Void
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
-
-    class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let onPick: (URL?) -> Void
-        init(onPick: @escaping (URL?) -> Void) { self.onPick = onPick }
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            onPick(urls.first)
-        }
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-            onPick(nil)
-        }
-    }
-}
-
-// MARK: - Restore File Picker
-
-struct RestoreFilePicker: UIViewControllerRepresentable {
-    var onPick: (URL?) -> Void
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json])
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
-
-    class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let onPick: (URL?) -> Void
-        init(onPick: @escaping (URL?) -> Void) { self.onPick = onPick }
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            onPick(urls.first)
-        }
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-            onPick(nil)
         }
     }
 }

@@ -199,6 +199,13 @@ struct WeekGoalRow: View {
     private var currentGoal: Double? {
         goalManager.getGoal(for: week.weekStartDate)
     }
+
+    // Explicit goal falling back to the default — used for display and
+    // achievement icons on non-editable weeks. The editable text field keeps
+    // using `currentGoal` so the default never masquerades as an explicit goal.
+    private var effectiveGoal: Double? {
+        goalManager.effectiveGoal(for: week.weekStartDate)
+    }
     
     private var goalText: Binding<String> {
         Binding(
@@ -220,11 +227,11 @@ struct WeekGoalRow: View {
     // MARK: Body
     
     private var isGoalAchieved: Bool {
-        !isEditable && currentGoal != nil && goalManager.completedWeeks.contains(weekKey)
+        !isEditable && effectiveGoal != nil && goalManager.completedWeeks.contains(weekKey)
     }
 
     private var isGoalFailed: Bool {
-        !isEditable && currentGoal != nil && !goalManager.completedWeeks.contains(weekKey)
+        !isEditable && effectiveGoal != nil && !goalManager.completedWeeks.contains(weekKey)
     }
 
     var body: some View {
@@ -269,7 +276,7 @@ struct WeekGoalRow: View {
                     .onSubmit {
                         saveGoal()
                     }
-            } else if let goal = currentGoal {
+            } else if let goal = effectiveGoal {
                 Text(String(format: "%.0f", goal))
                     .foregroundStyle(.secondary)
                     .frame(width: 100, alignment: .trailing)

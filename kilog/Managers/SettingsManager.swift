@@ -22,62 +22,38 @@ extension Color {
 @MainActor
 @Observable
 class SettingsManager {
-    var primaryColor: Color = SettingsManager.defaultPrimaryColor {
-        didSet { saveToUserDefaults() }
-    }
-    var goalDotColor: Color = SettingsManager.defaultGoalDotColor {
-        didSet { saveToUserDefaults() }
-    }
-    var workoutColor: Color = SettingsManager.defaultWorkoutColor {
-        didSet { saveToUserDefaults() }
-    }
-    var raceColor: Color = SettingsManager.defaultRaceColor {
-        didSet { saveToUserDefaults() }
-    }
-    var hikeColor: Color = SettingsManager.defaultHikeColor {
-        didSet { saveToUserDefaults() }
-    }
+    // Fixed theme colors. No longer user-customizable, but still used
+    // throughout the app to color run types and accents.
+    let primaryColor = SettingsManager.defaultPrimaryColor
+    let goalDotColor = SettingsManager.defaultGoalDotColor
+    let workoutColor = SettingsManager.defaultWorkoutColor
+    let raceColor = SettingsManager.defaultRaceColor
+    let hikeColor = SettingsManager.defaultHikeColor
+
     var useUniformShapes: Bool = false {
         didSet { saveToUserDefaults() }
     }
     var includeHiking: Bool = true {
         didSet { saveToUserDefaults() }
     }
-    var useLargeTitle: Bool = false {
-        didSet { saveToUserDefaults() }
-    }
-    var hideGoalMarkersWhenMet: Bool = false {
+    var hideGoalMarkersWhenMet: Bool = true {
         didSet { saveToUserDefaults() }
     }
 
-    private let primaryColorKey = "settings_primaryColor"
-    private let goalDotColorKey = "settings_goalDotColor"
-    private let workoutColorKey = "settings_workoutColor_v2"
-    private let raceColorKey = "settings_raceColor_v2"
-    private let hikeColorKey = "settings_hikeColor_v2"
     private let useUniformShapesKey = "settings_useUniformShapes"
     private let includeHikingKey = "settings_includeHiking"
-    private let useLargeTitleKey = "settings_useLargeTitle"
     private let hideGoalMarkersWhenMetKey = "settings_hideGoalMarkersWhenMet"
     @ObservationIgnored private var isLoading = false
-    
+
     init() {
         loadFromUserDefaults()
     }
-    
+
     static let defaultPrimaryColor = Color(hex: 0x669D34)
     static let defaultGoalDotColor = Color(hex: 0x999999).opacity(0.5)
     static let defaultWorkoutColor = Color(hex: 0x982ABC)
     static let defaultRaceColor = Color(hex: 0xC62828)
     static let defaultHikeColor = Color(hex: 0xFF8D28)
-
-    func resetColors() {
-        primaryColor = Self.defaultPrimaryColor
-        goalDotColor = Self.defaultGoalDotColor
-        workoutColor = Self.defaultWorkoutColor
-        raceColor = Self.defaultRaceColor
-        hikeColor = Self.defaultHikeColor
-    }
 
     func color(for dayType: DayType) -> Color {
         switch dayType {
@@ -87,58 +63,37 @@ class SettingsManager {
         case .hike:    return hikeColor
         }
     }
-    
-    // MARK: - Color Persistence via Color.Resolved (Codable)
-    
-    private func saveColor(_ color: Color, forKey key: String) {
-        let resolved = color.resolve(in: EnvironmentValues())
-        if let data = try? JSONEncoder().encode(resolved) {
-            UserDefaults.standard.set(data, forKey: key)
-        }
+
+    // MARK: - Persistence
+
+    /// Reload settings from local defaults (after an iCloud sync merge).
+    func reload() {
+        loadFromUserDefaults()
     }
-    
-    private func loadColor(forKey key: String) -> Color? {
-        guard let data = UserDefaults.standard.data(forKey: key),
-              let resolved = try? JSONDecoder().decode(Color.Resolved.self, from: data) else {
-            return nil
-        }
-        return Color(resolved)
-    }
-    
+
     private func saveToUserDefaults() {
         guard !isLoading else { return }
-        saveColor(primaryColor, forKey: primaryColorKey)
-        saveColor(goalDotColor, forKey: goalDotColorKey)
-        saveColor(workoutColor, forKey: workoutColorKey)
-        saveColor(raceColor, forKey: raceColorKey)
-        saveColor(hikeColor, forKey: hikeColorKey)
-        
         let defaults = UserDefaults.standard
+        let store = CloudSyncManager.store
         defaults.set(useUniformShapes, forKey: useUniformShapesKey)
         defaults.set(includeHiking, forKey: includeHikingKey)
-        defaults.set(useLargeTitle, forKey: useLargeTitleKey)
         defaults.set(hideGoalMarkersWhenMet, forKey: hideGoalMarkersWhenMetKey)
+
+        store.set(useUniformShapes, forKey: useUniformShapesKey)
+        store.set(includeHiking, forKey: includeHikingKey)
+        store.set(hideGoalMarkersWhenMet, forKey: hideGoalMarkersWhenMetKey)
     }
-    
+
     private func loadFromUserDefaults() {
         isLoading = true
         defer { isLoading = false }
         let defaults = UserDefaults.standard
-        
-        if let c = loadColor(forKey: primaryColorKey) { primaryColor = c }
-        if let c = loadColor(forKey: goalDotColorKey) { goalDotColor = c }
-        if let c = loadColor(forKey: workoutColorKey) { workoutColor = c }
-        if let c = loadColor(forKey: raceColorKey) { raceColor = c }
-        if let c = loadColor(forKey: hikeColorKey) { hikeColor = c }
-        
+
         if defaults.object(forKey: useUniformShapesKey) != nil {
             useUniformShapes = defaults.bool(forKey: useUniformShapesKey)
         }
         if defaults.object(forKey: includeHikingKey) != nil {
             includeHiking = defaults.bool(forKey: includeHikingKey)
-        }
-        if defaults.object(forKey: useLargeTitleKey) != nil {
-            useLargeTitle = defaults.bool(forKey: useLargeTitleKey)
         }
         if defaults.object(forKey: hideGoalMarkersWhenMetKey) != nil {
             hideGoalMarkersWhenMet = defaults.bool(forKey: hideGoalMarkersWhenMetKey)
