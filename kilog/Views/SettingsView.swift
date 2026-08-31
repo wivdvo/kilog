@@ -25,6 +25,20 @@ struct SettingsView: View {
         )
     }
 
+    // Toggling the streak mode changes which goal weeks are assessed against, so
+    // re-assess completed weeks immediately to refresh the streak.
+    private var streakDefaultOnlyBinding: Binding<Bool> {
+        Binding(
+            get: { weeklyGoalManager.streakUsesDefaultGoalOnly },
+            set: {
+                weeklyGoalManager.streakUsesDefaultGoalOnly = $0
+                weeklyGoalManager.assessCompletedWeeks(
+                    weeklyMileage: healthKitManager.weeklyMileage
+                )
+            }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -42,10 +56,13 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     .listRowBackground(Color(white: 0.18))
+
+                    Toggle("Streak Uses Default Goal", isOn: streakDefaultOnlyBinding)
+                        .listRowBackground(Color(white: 0.18))
                 } header: {
                     Text("Weekly Goal")
                 } footer: {
-                    Text("Optional. Applied to any week where you haven't set a specific goal. You'll still be reminded to set a goal for the current week.")
+                    Text("Optional. Applied to any week where you haven't set a specific goal. You'll still be reminded to set a goal for the current week. When Streak Uses Default Goal is on, your streak counts weeks that met the default goal, ignoring per-week goals.")
                 }
 
                 Section {
@@ -62,10 +79,13 @@ struct SettingsView: View {
                 Section {
                     Toggle("Include Hiking", isOn: $settingsManager.includeHiking)
                         .listRowBackground(Color(white: 0.18))
+                    Toggle("Auto-Detect Hikes", isOn: $settingsManager.autoDetectHikes)
+                        .listRowBackground(Color(white: 0.18))
+                        .disabled(!settingsManager.includeHiking)
                 } header: {
                     Text("Data Sources")
                 } footer: {
-                    Text("When on, hiking distance is added to your running totals.")
+                    Text("When Include Hiking is on, hiking distance is added to your running totals. Auto-Detect Hikes marks days that were mostly hiking with the hike shape, unless you've set the day's type yourself.")
                 }
 
                 Section {

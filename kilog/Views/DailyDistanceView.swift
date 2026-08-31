@@ -11,15 +11,23 @@ struct DailyDistanceView: View {
     let dailyMileage: [DailyMileage]
     var dayTypeManager: DayTypeManager
     var settingsManager: SettingsManager
+    let autoHikeDates: Set<Date>
 
     private let daysOfWeek = ["M", "T", "W", "T", "F", "S", "S"]
     private let numberOfWeeks = 16
+
+    /// The type to display for a day: an explicit user choice always wins,
+    /// otherwise days that were mostly hiking are auto-classified as hikes.
+    private func resolvedType(for date: Date) -> DayType {
+        if let manual = dayTypeManager.manualDayType(for: date) { return manual }
+        return autoHikeDates.contains(date) ? .hike : .normal
+    }
 
     private var distanceScaling: (globalMin: Double, maxByType: [DayType: Double]) {
         var globalMin = Double.greatestFiniteMagnitude
         var maxByType: [DayType: Double] = [:]
         for day in dailyMileage where day.distanceInKm > 0 {
-            let type = dayTypeManager.getDayType(for: day.date)
+            let type = resolvedType(for: day.date)
             if type == .race { continue }
             globalMin = min(globalMin, day.distanceInKm)
             maxByType[type] = max(maxByType[type] ?? 0, day.distanceInKm)
@@ -77,6 +85,7 @@ struct DailyDistanceView: View {
                             weekData: grouped[weekOffset] ?? [],
                             weekOffset: weekOffset,
                             dayTypeManager: dayTypeManager,
+                            autoHikeDates: autoHikeDates,
                             distanceScaling: scaling,
                             useUniformShapes: useUniform,
                             primaryColor: normalColor,
@@ -103,6 +112,7 @@ struct WeekRow: View {
     let weekData: [DailyMileage]
     let weekOffset: Int
     var dayTypeManager: DayTypeManager
+    let autoHikeDates: Set<Date>
     let distanceScaling: (globalMin: Double, maxByType: [DayType: Double])
     let useUniformShapes: Bool
     let primaryColor: Color
@@ -121,6 +131,13 @@ struct WeekRow: View {
             }
             return "\(weekOffset) weeks ago"
         }
+    }
+
+    /// The type to display for a day: an explicit user choice always wins,
+    /// otherwise days that were mostly hiking are auto-classified as hikes.
+    private func resolvedType(for date: Date) -> DayType {
+        if let manual = dayTypeManager.manualDayType(for: date) { return manual }
+        return autoHikeDates.contains(date) ? .hike : .normal
     }
 
     private func color(for dayType: DayType) -> Color {
@@ -144,7 +161,7 @@ struct WeekRow: View {
             HStack(spacing: 4) {
                 ForEach(0..<7, id: \.self) { dayIndex in
                     if let dayData = weekData.first(where: { $0.dayOfWeek == dayIndex }) {
-                        let type = dayTypeManager.getDayType(for: dayData.date)
+                        let type = resolvedType(for: dayData.date)
                         DayCell(
                             distance: dayData.distanceInKm,
                             date: dayData.date,

@@ -17,6 +17,10 @@ class HealthKitManager {
     @ObservationIgnored private let healthStore = HKHealthStore()
     var weeklyMileage: [WeeklyMileage] = []
     var dailyMileage: [DailyMileage] = []
+    // Days (keyed by start-of-day) where hiking made up the majority of the
+    // day's distance. Used to auto-classify those days as hikes unless the user
+    // has set an explicit type.
+    var autoHikeDates: Set<Date> = []
     var isAuthorized = false
     var authorizationError: Error?
     @ObservationIgnored var includeHiking: Bool = true
@@ -88,12 +92,26 @@ class HealthKitManager {
         // A newer fetch superseded this one while the query was running.
         if Task.isCancelled { return }
 
-        // Sum distances into per-day buckets keyed by the workout's start day.
+        // Sum distances into per-day buckets keyed by the workout's start day,
+        // tracking hiking distance separately so we can flag days that were
+        // mostly hiking.
         var metersByDay: [Date: Double] = [:]
+        var hikingMetersByDay: [Date: Double] = [:]
         for workout in workouts {
             let day = calendar.startOfDay(for: workout.startDate)
             let meters = workout.totalDistance?.doubleValue(for: .meter()) ?? 0
             metersByDay[day, default: 0] += meters
+            if workout.workoutActivityType == .hiking {
+                hikingMetersByDay[day, default: 0] += meters
+            }
+        }
+
+        // A day counts as an auto-hike when hiking is more than half its distance.
+        var hikeDates: Set<Date> = []
+        for (day, total) in metersByDay where total > 0 {
+            if (hikingMetersByDay[day] ?? 0) > total / 2 {
+                hikeDates.insert(day)
+            }
         }
 
         var weeks: [WeeklyMileage] = []
@@ -131,6 +149,7 @@ class HealthKitManager {
 
         weeklyMileage = weeks
         dailyMileage = days.sorted { $0.date < $1.date }
+        autoHikeDates = hikeDates
     }
 
     // MARK: Private Helpers
@@ -189,7 +208,11 @@ private let weekRangeFormatter: DateFormatter = {
 }()
 
 struct WeeklyMileage: Identifiable {
-    let id = UUID()
+    // Stable identity keyed on the week's Monday. Using the date (rather than a
+    // fresh UUID per fetch) lets SwiftUI recognize the same weeks across
+    // refreshes, so the chart doesn't replay its entrance animation from zero
+    // every time the app returns to the foreground.
+    var id: Date { weekStartDate }
     let weekStartDate: Date
     let weekEndDate: Date
     let distanceInKm: Double
@@ -227,7 +250,9 @@ private let dailyDateLabelFormatter: DateFormatter = {
 }()
 
 struct DailyMileage: Identifiable {
-    let id = UUID()
+    // Stable identity keyed on the day itself (see WeeklyMileage.id) so refreshes
+    // reuse existing views instead of re-inserting them and re-animating.
+    var id: Date { date }
     let date: Date
     let distanceInKm: Double
     let weekOffset: Int // 0 = current week, 1 = last week, etc.

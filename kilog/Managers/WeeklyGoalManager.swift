@@ -20,9 +20,17 @@ class WeeklyGoalManager {
         didSet { saveDefaultGoal() }
     }
 
+    /// When true, streaks are assessed against the default weekly goal only,
+    /// ignoring per-week explicit goals. When false (default), streaks use the
+    /// effective goal (per-week goal, falling back to the default).
+    var streakUsesDefaultGoalOnly: Bool = false {
+        didSet { saveStreakMode() }
+    }
+
     private let userDefaultsKey = "weeklyGoals"
     private let completedWeeksKey = "completedWeeks"
     private let defaultGoalKey = "defaultWeeklyGoal"
+    private let streakModeKey = "streakUsesDefaultGoalOnly"
 
     // Cached rather than re-allocated on every key computation — DateFormatter
     // creation is expensive and these run inside streak/render hot paths.
@@ -73,7 +81,20 @@ class WeeklyGoalManager {
         }
         return nil
     }
-    
+
+    /// The goal used to assess streaks for a given week. Normally the effective
+    /// goal, but when `streakUsesDefaultGoalOnly` is set, only the default goal
+    /// counts — per-week explicit goals are ignored.
+    private func streakGoal(for date: Date) -> Double? {
+        if streakUsesDefaultGoalOnly {
+            if let def = defaultWeeklyGoal, def > 0 {
+                return def
+            }
+            return nil
+        }
+        return effectiveGoal(for: date)
+    }
+
     func restoreCompletedWeeks(_ weeks: [String]) {
         completedWeeks = Set(weeks)
         saveCompletedWeeks()
@@ -91,7 +112,7 @@ class WeeklyGoalManager {
         for week in weeklyMileage {
             guard week.weekEndDate <= now else { continue }
             let key = weekKey(for: week.weekStartDate)
-            guard let goal = effectiveGoal(for: week.weekStartDate) else { continue }
+            guard let goal = streakGoal(for: week.weekStartDate) else { continue }
             
             let achieved = week.distanceInKm >= goal
             if achieved && !completedWeeks.contains(key) {
@@ -124,7 +145,7 @@ class WeeklyGoalManager {
         while true {
             let key = formatter.string(from: checkDate)
             // Only count weeks that had a goal (explicit or default)
-            if effectiveGoal(for: checkDate) != nil {
+            if streakGoal(for: checkDate) != nil {
                 if completedWeeks.contains(key) {
                     streak += 1
                 } else {
@@ -169,7 +190,7 @@ class WeeklyGoalManager {
 
         while checkDate <= latest {
             let key = formatter.string(from: checkDate)
-            if effectiveGoal(for: checkDate) != nil {
+            if streakGoal(for: checkDate) != nil {
                 if completedWeeks.contains(key) {
                     current += 1
                     longest = max(longest, current)
@@ -235,6 +256,11 @@ class WeeklyGoalManager {
         }
     }
 
+    private func saveStreakMode() {
+        UserDefaults.standard.set(streakUsesDefaultGoalOnly, forKey: streakModeKey)
+        CloudSyncManager.store.set(streakUsesDefaultGoalOnly, forKey: streakModeKey)
+    }
+
     private func loadFromUserDefaults() {
         if let dict = UserDefaults.standard.dictionary(forKey: userDefaultsKey) as? [String: Double] {
             weeklyGoals = dict
@@ -245,6 +271,9 @@ class WeeklyGoalManager {
         if UserDefaults.standard.object(forKey: defaultGoalKey) != nil {
             let goal = UserDefaults.standard.double(forKey: defaultGoalKey)
             if goal > 0 { defaultWeeklyGoal = goal }
+        }
+        if UserDefaults.standard.object(forKey: streakModeKey) != nil {
+            streakUsesDefaultGoalOnly = UserDefaults.standard.bool(forKey: streakModeKey)
         }
     }
 }

@@ -439,6 +439,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = kilog;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "kilog needs access to your running workouts to display your weekly mileage statistics.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "kilog reads your running workouts to display your weekly mileage statistics; it does not write any data to Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -480,6 +481,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = kilog;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "kilog needs access to your running workouts to display your weekly mileage statistics.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "kilog reads your running workouts to display your weekly mileage statistics; it does not write any data to Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;

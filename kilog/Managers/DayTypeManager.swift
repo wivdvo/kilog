@@ -39,16 +39,22 @@ class DayTypeManager {
     
     // MARK: Public API
     
+    /// Records an explicit user choice for a day. Every choice is persisted,
+    /// including `.normal` ("Run"), so a manual pick always overrides
+    /// auto-detection (e.g. an auto-flagged hike) and sticks across refreshes.
     func setDayType(for date: Date, type: DayType) {
         let key = dateKey(for: date)
-        if type == .normal {
-            dayTypes.removeValue(forKey: key)
-        } else {
-            dayTypes[key] = type
-        }
+        dayTypes[key] = type
         saveToUserDefaults()
     }
-    
+
+    /// The user's explicit choice for a day, or `nil` if they haven't picked
+    /// one. Callers combine this with any auto-detected type to resolve what to
+    /// display.
+    func manualDayType(for date: Date) -> DayType? {
+        dayTypes[dateKey(for: date)]
+    }
+
     func getDayType(for date: Date) -> DayType {
         let key = dateKey(for: date)
         return dayTypes[key] ?? .normal
@@ -82,11 +88,5 @@ class DayTypeManager {
             return
         }
         dayTypes = dict.compactMapValues { DayType(rawValue: $0) }
-        // Migrate any stored .normal entries (normal = absence of type)
-        let hadNormals = dayTypes.values.contains(.normal)
-        dayTypes = dayTypes.filter { $0.value != .normal }
-        if hadNormals {
-            saveToUserDefaults()
-        }
     }
 }
