@@ -28,17 +28,20 @@ final class CloudSyncManager {
     // keys used by the individual managers.
     private let dayTypesKey = "dayTypes"
     private let weeklyGoalsKey = "weeklyGoals"
-    private let completedWeeksKey = "completedWeeks"
+    private let completedWeeksKey = "completedWeeks"  // legacy single set, still merged for migration
+    private let completedWeeksDefaultOnlyKey = "completedWeeksDefaultOnly"
+    private let completedWeeksEffectiveKey = "completedWeeksEffective"
     private let defaultGoalKey = "defaultWeeklyGoal"
     private let streakModeKey = "streakUsesDefaultGoalOnly"
     // Cycling goals live under their own namespaced keys.
     private let cyclingWeeklyGoalsKey = "weeklyGoals_bike"
-    private let cyclingCompletedWeeksKey = "completedWeeks_bike"
+    private let cyclingCompletedWeeksKey = "completedWeeks_bike"  // legacy
+    private let cyclingCompletedWeeksDefaultOnlyKey = "completedWeeksDefaultOnly_bike"
+    private let cyclingCompletedWeeksEffectiveKey = "completedWeeksEffective_bike"
     private let cyclingDefaultGoalKey = "defaultWeeklyGoal_bike"
     private let cyclingStreakModeKey = "streakUsesDefaultGoalOnly_bike"
     private let racesKey = "races_v1"
     private let settingKeys = [
-        "settings_useUniformShapes",
         "settings_includeRunning",
         "settings_includeCycling",
         "settings_includeHiking",
@@ -96,10 +99,14 @@ final class CloudSyncManager {
         mergeDictionary(key: dayTypesKey)
         mergeDictionary(key: weeklyGoalsKey)
         mergeStringSet(key: completedWeeksKey)
+        mergeStringSet(key: completedWeeksDefaultOnlyKey)
+        mergeStringSet(key: completedWeeksEffectiveKey)
         mergeScalar(key: defaultGoalKey)
         mergeScalar(key: streakModeKey)
         mergeDictionary(key: cyclingWeeklyGoalsKey)
         mergeStringSet(key: cyclingCompletedWeeksKey)
+        mergeStringSet(key: cyclingCompletedWeeksDefaultOnlyKey)
+        mergeStringSet(key: cyclingCompletedWeeksEffectiveKey)
         mergeScalar(key: cyclingDefaultGoalKey)
         mergeScalar(key: cyclingStreakModeKey)
         mergeRaces(key: racesKey)

@@ -156,7 +156,13 @@ struct HomeView: View {
                         }
                     }
 
-                    if healthKitManager.isAuthorized {
+                    if healthKitManager.isLoading && !healthKitManager.hasLoadedOnce {
+                        // Cold-start loading: show a spinner for the whole first
+                        // fetch (the charts are all-zero until it finishes). Later
+                        // background refreshes keep existing data on screen.
+                        ProgressView("Loading…")
+                            .frame(maxWidth: .infinity, minHeight: 300)
+                    } else if healthKitManager.isAuthorized {
                         // Goal Setting Banner
                         if shouldShowGoalBanner {
                             GoalBannerView(
@@ -175,7 +181,7 @@ struct HomeView: View {
                             selectedDate: $selectedDate,
                             selectedWeek: selectedWeek
                         )
-                        
+
                         // Daily Distance View
                         DailyDistanceView(
                             dailyMileage: displayedDailyMileage,
@@ -224,13 +230,13 @@ private struct WeeklyDistanceChart: View {
     var settingsManager: SettingsManager
     @Binding var selectedDate: Date?
     let selectedWeek: WeeklyMileage?
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Weekly Distance")
                 .font(.title2)
                 .bold()
-            
+
             if weeklyMileage.isEmpty {
                 Text("No data available")
                     .foregroundStyle(.secondary)
@@ -251,7 +257,7 @@ private struct WeeklyDistanceChart: View {
                             .foregroundStyle(settingsManager.goalDotColor)
                             .symbol(.diamond)
                         }
-                        
+
                         LineMark(
                             x: .value("Week", week.weekStartDate),
                             y: .value("Distance", week.distanceInKm),
@@ -259,7 +265,7 @@ private struct WeeklyDistanceChart: View {
                         )
                         .foregroundStyle(settingsManager.primaryColor)
                         .lineStyle(StrokeStyle(lineWidth: 3))
-                        
+
                         PointMark(
                             x: .value("Week", week.weekStartDate),
                             y: .value("Distance", week.distanceInKm)
@@ -320,28 +326,28 @@ private struct WeeklyDistanceChart: View {
 private struct WeekSelectionInfo: View {
     let week: WeeklyMileage
     var weeklyGoalManager: WeeklyGoalManager
-    
+
     private var weekGoal: Double? {
         weeklyGoalManager.effectiveGoal(for: week.weekStartDate)
     }
-    
+
     private var goalAchieved: Bool {
         guard let goal = weekGoal else { return false }
         return week.distanceInKm >= goal
     }
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(week.weekRangeLabel)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            
+
             HStack(spacing: 8) {
                 Text(String(format: "%.1f km", week.distanceInKm))
                     .font(.title3)
                     .fontWeight(.semibold)
                     .foregroundStyle(.primary)
-                
+
                 if let goal = weekGoal {
                     HStack(spacing: 4) {
                         Text("/ \(String(format: "%.1f", goal)) km")

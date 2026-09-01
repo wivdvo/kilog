@@ -30,9 +30,6 @@ class SettingsManager {
     let raceColor = SettingsManager.defaultRaceColor
     let hikeColor = SettingsManager.defaultHikeColor
 
-    var useUniformShapes: Bool = false {
-        didSet { saveToUserDefaults() }
-    }
     var includeRunning: Bool = true {
         didSet { saveToUserDefaults() }
     }
@@ -49,7 +46,6 @@ class SettingsManager {
         didSet { saveToUserDefaults() }
     }
 
-    private let useUniformShapesKey = "settings_useUniformShapes"
     private let includeRunningKey = "settings_includeRunning"
     private let includeCyclingKey = "settings_includeCycling"
     private let includeHikingKey = "settings_includeHiking"
@@ -69,12 +65,12 @@ class SettingsManager {
 
     func color(for dayType: DayType) -> Color {
         switch dayType {
-        case .normal:  return primaryColor
-        case .workout: return workoutColor
-        case .race:    return raceColor
-        case .hike:    return hikeColor
-        case .trail:   return hikeColor
-        case .walk:    return workoutColor
+        case .normal:  return primaryColor   // green
+        case .trail:   return primaryColor   // green
+        case .walk:    return hikeColor       // orange
+        case .hike:    return hikeColor       // orange
+        case .workout: return workoutColor    // purple
+        case .race:    return workoutColor    // purple
         }
     }
 
@@ -89,14 +85,12 @@ class SettingsManager {
         guard !isLoading else { return }
         let defaults = UserDefaults.standard
         let store = CloudSyncManager.store
-        defaults.set(useUniformShapes, forKey: useUniformShapesKey)
         defaults.set(includeRunning, forKey: includeRunningKey)
         defaults.set(includeCycling, forKey: includeCyclingKey)
         defaults.set(includeHiking, forKey: includeHikingKey)
         defaults.set(includeWalking, forKey: includeWalkingKey)
         defaults.set(hideGoalMarkersWhenMet, forKey: hideGoalMarkersWhenMetKey)
 
-        store.set(useUniformShapes, forKey: useUniformShapesKey)
         store.set(includeRunning, forKey: includeRunningKey)
         store.set(includeCycling, forKey: includeCyclingKey)
         store.set(includeHiking, forKey: includeHikingKey)
@@ -109,9 +103,6 @@ class SettingsManager {
         defer { isLoading = false }
         let defaults = UserDefaults.standard
 
-        if defaults.object(forKey: useUniformShapesKey) != nil {
-            useUniformShapes = defaults.bool(forKey: useUniformShapesKey)
-        }
         if defaults.object(forKey: includeRunningKey) != nil {
             includeRunning = defaults.bool(forKey: includeRunningKey)
         }

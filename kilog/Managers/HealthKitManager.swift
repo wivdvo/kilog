@@ -31,6 +31,11 @@ class HealthKitManager {
     var autoIndoorCycleDates: Set<Date> = []
     var isAuthorized = false
     var authorizationError: Error?
+    // True while a data fetch is in flight.
+    var isLoading = false
+    // Flips true once the first fetch completes. Until then the UI shows a
+    // loading indicator instead of the empty/zeroed charts.
+    var hasLoadedOnce = false
     @ObservationIgnored var includeRunning: Bool = true
     @ObservationIgnored var includeCycling: Bool = true
     @ObservationIgnored var includeHiking: Bool = true
@@ -88,9 +93,16 @@ class HealthKitManager {
     /// in order and an older, slower query can't overwrite fresher data.
     func fetchMileage() async {
         fetchTask?.cancel()
+        isLoading = true
         let task = Task { await self.performFetch() }
         fetchTask = task
         await task.value
+        // Only the newest fetch clears the flag; a cancelled older fetch that
+        // resumes after a newer one started must not flip loading back off.
+        if fetchTask == task {
+            isLoading = false
+            hasLoadedOnce = true
+        }
     }
 
     private func performFetch() async {
