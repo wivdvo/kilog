@@ -143,10 +143,13 @@ struct SettingsView: View {
                     Toggle("Include Hiking", isOn: $settingsManager.includeHiking)
                         .listRowBackground(Color(white: 0.18))
                         .disabled(!settingsManager.includeRunning)
+                    Toggle("Include Walking", isOn: $settingsManager.includeWalking)
+                        .listRowBackground(Color(white: 0.18))
+                        .disabled(!settingsManager.includeRunning)
                 } header: {
                     Text("Data Sources")
                 } footer: {
-                    Text("When Include Hiking is on, hiking distance is added to your running totals. Days that were mostly hiking are automatically marked with the hike shape, unless you've set the day's type yourself.")
+                    Text("When Include Hiking is on, hiking distance is added to your running totals. Days that were mostly hiking are automatically marked with the hike shape, unless you've set the day's type yourself. When Include Walking is on, walking distance is added to your running totals too.")
                 }
 
                 Section {

@@ -42,6 +42,7 @@ final class CloudSyncManager {
         "settings_includeRunning",
         "settings_includeCycling",
         "settings_includeHiking",
+        "settings_includeWalking",
         "settings_hideGoalMarkersWhenMet"
     ]
 

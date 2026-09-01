@@ -42,6 +42,9 @@ class SettingsManager {
     var includeHiking: Bool = true {
         didSet { saveToUserDefaults() }
     }
+    var includeWalking: Bool = false {
+        didSet { saveToUserDefaults() }
+    }
     var hideGoalMarkersWhenMet: Bool = true {
         didSet { saveToUserDefaults() }
     }
@@ -50,6 +53,7 @@ class SettingsManager {
     private let includeRunningKey = "settings_includeRunning"
     private let includeCyclingKey = "settings_includeCycling"
     private let includeHikingKey = "settings_includeHiking"
+    private let includeWalkingKey = "settings_includeWalking"
     private let hideGoalMarkersWhenMetKey = "settings_hideGoalMarkersWhenMet"
     @ObservationIgnored private var isLoading = false
 
@@ -88,12 +92,14 @@ class SettingsManager {
         defaults.set(includeRunning, forKey: includeRunningKey)
         defaults.set(includeCycling, forKey: includeCyclingKey)
         defaults.set(includeHiking, forKey: includeHikingKey)
+        defaults.set(includeWalking, forKey: includeWalkingKey)
         defaults.set(hideGoalMarkersWhenMet, forKey: hideGoalMarkersWhenMetKey)
 
         store.set(useUniformShapes, forKey: useUniformShapesKey)
         store.set(includeRunning, forKey: includeRunningKey)
         store.set(includeCycling, forKey: includeCyclingKey)
         store.set(includeHiking, forKey: includeHikingKey)
+        store.set(includeWalking, forKey: includeWalkingKey)
         store.set(hideGoalMarkersWhenMet, forKey: hideGoalMarkersWhenMetKey)
     }
 
@@ -113,6 +119,9 @@ class SettingsManager {
         }
         if defaults.object(forKey: includeHikingKey) != nil {
             includeHiking = defaults.bool(forKey: includeHikingKey)
+        }
+        if defaults.object(forKey: includeWalkingKey) != nil {
+            includeWalking = defaults.bool(forKey: includeWalkingKey)
         }
         if defaults.object(forKey: hideGoalMarkersWhenMetKey) != nil {
             hideGoalMarkersWhenMet = defaults.bool(forKey: hideGoalMarkersWhenMetKey)

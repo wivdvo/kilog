@@ -42,6 +42,13 @@ struct kilogApp: App {
                     assessGoals()
                 }
             }
+            .onChange(of: settingsManager.includeWalking) { _, newValue in
+                healthKitManager.includeWalking = newValue
+                Task {
+                    await healthKitManager.refreshData()
+                    assessGoals()
+                }
+            }
             .onChange(of: settingsManager.includeRunning) { _, newValue in
                 healthKitManager.includeRunning = newValue
                 Task {
@@ -74,6 +81,7 @@ struct kilogApp: App {
                 healthKitManager.includeRunning = settingsManager.includeRunning
                 healthKitManager.includeCycling = settingsManager.includeCycling
                 healthKitManager.includeHiking = settingsManager.includeHiking
+                healthKitManager.includeWalking = settingsManager.includeWalking
                 cloudSyncManager.start(
                     dayTypeManager: dayTypeManager,
                     weeklyGoalManager: weeklyGoalManager,

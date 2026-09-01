@@ -32,6 +32,7 @@ class HealthKitManager {
     @ObservationIgnored var includeRunning: Bool = true
     @ObservationIgnored var includeCycling: Bool = true
     @ObservationIgnored var includeHiking: Bool = true
+    @ObservationIgnored var includeWalking: Bool = false
 
     /// The weekly totals for the given activity.
     func weeklyMileage(for activity: ActivityMode) -> [WeeklyMileage] {
@@ -242,18 +243,22 @@ class HealthKitManager {
         return (weeks, days.sorted { $0.date < $1.date })
     }
 
-    /// Predicate matching running workouts, plus hiking when enabled.
+    /// Predicate matching running workouts, plus hiking and/or walking when enabled.
     private func runningActivityPredicate() -> NSPredicate {
         // Predicate for running workouts (includes outdoor, treadmill, and trail)
-        let runningPredicate = HKQuery.predicateForWorkouts(with: .running)
+        var predicates = [HKQuery.predicateForWorkouts(with: .running)]
 
-        // Optionally include hiking workouts
+        // Optionally fold hiking and walking distance into the running totals.
         if includeHiking {
-            let hikingPredicate = HKQuery.predicateForWorkouts(with: .hiking)
-            return NSCompoundPredicate(orPredicateWithSubpredicates: [runningPredicate, hikingPredicate])
-        } else {
-            return runningPredicate
+            predicates.append(HKQuery.predicateForWorkouts(with: .hiking))
         }
+        if includeWalking {
+            predicates.append(HKQuery.predicateForWorkouts(with: .walking))
+        }
+
+        return predicates.count == 1
+            ? predicates[0]
+            : NSCompoundPredicate(orPredicateWithSubpredicates: predicates)
     }
 
     /// Fetches all workouts matching the given activity predicate overlapping the range.
