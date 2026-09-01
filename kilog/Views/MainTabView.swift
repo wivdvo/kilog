@@ -11,6 +11,7 @@ struct MainTabView: View {
     var healthKitManager: HealthKitManager
     var dayTypeManager: DayTypeManager
     var weeklyGoalManager: WeeklyGoalManager
+    var cyclingWeeklyGoalManager: WeeklyGoalManager
     var settingsManager: SettingsManager
     var raceManager: RaceManager
     @State private var selectedTab = 0
@@ -22,6 +23,7 @@ struct MainTabView: View {
                     healthKitManager: healthKitManager,
                     dayTypeManager: dayTypeManager,
                     weeklyGoalManager: weeklyGoalManager,
+                    cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
                     settingsManager: settingsManager,
                     raceManager: raceManager,
                     selectedTab: $selectedTab
@@ -30,9 +32,11 @@ struct MainTabView: View {
             
             Tab("Goals", systemImage: "target", value: 1) {
                 NavigationStack {
-                    WeeklyGoalsView(
-                        weeklyMileage: healthKitManager.weeklyMileage,
-                        goalManager: weeklyGoalManager
+                    GoalsView(
+                        healthKitManager: healthKitManager,
+                        runGoalManager: weeklyGoalManager,
+                        cyclingGoalManager: cyclingWeeklyGoalManager,
+                        settingsManager: settingsManager
                     )
                 }
             }
@@ -46,6 +50,7 @@ struct MainTabView: View {
                     settingsManager: settingsManager,
                     dayTypeManager: dayTypeManager,
                     weeklyGoalManager: weeklyGoalManager,
+                    cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
                     raceManager: raceManager,
                     healthKitManager: healthKitManager
                 )
@@ -69,6 +74,7 @@ struct MainTabView: View {
         healthKitManager: HealthKitManager(),
         dayTypeManager: DayTypeManager(),
         weeklyGoalManager: WeeklyGoalManager(),
+        cyclingWeeklyGoalManager: WeeklyGoalManager(namespace: "bike"),
         settingsManager: SettingsManager(),
         raceManager: RaceManager()
     )

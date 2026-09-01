@@ -30,15 +30,25 @@ final class CloudSyncManager {
     private let weeklyGoalsKey = "weeklyGoals"
     private let completedWeeksKey = "completedWeeks"
     private let defaultGoalKey = "defaultWeeklyGoal"
+    private let streakModeKey = "streakUsesDefaultGoalOnly"
+    // Cycling goals live under their own namespaced keys.
+    private let cyclingWeeklyGoalsKey = "weeklyGoals_bike"
+    private let cyclingCompletedWeeksKey = "completedWeeks_bike"
+    private let cyclingDefaultGoalKey = "defaultWeeklyGoal_bike"
+    private let cyclingStreakModeKey = "streakUsesDefaultGoalOnly_bike"
     private let racesKey = "races_v1"
     private let settingKeys = [
         "settings_useUniformShapes",
+        "settings_includeRunning",
+        "settings_includeCycling",
         "settings_includeHiking",
+        "settings_includeWalking",
         "settings_hideGoalMarkersWhenMet"
     ]
 
     private weak var dayTypeManager: DayTypeManager?
     private weak var weeklyGoalManager: WeeklyGoalManager?
+    private weak var cyclingWeeklyGoalManager: WeeklyGoalManager?
     private weak var raceManager: RaceManager?
     private weak var settingsManager: SettingsManager?
 
@@ -49,11 +59,13 @@ final class CloudSyncManager {
     func start(
         dayTypeManager: DayTypeManager,
         weeklyGoalManager: WeeklyGoalManager,
+        cyclingWeeklyGoalManager: WeeklyGoalManager,
         raceManager: RaceManager,
         settingsManager: SettingsManager
     ) {
         self.dayTypeManager = dayTypeManager
         self.weeklyGoalManager = weeklyGoalManager
+        self.cyclingWeeklyGoalManager = cyclingWeeklyGoalManager
         self.raceManager = raceManager
         self.settingsManager = settingsManager
 
@@ -84,13 +96,19 @@ final class CloudSyncManager {
         mergeDictionary(key: dayTypesKey)
         mergeDictionary(key: weeklyGoalsKey)
         mergeStringSet(key: completedWeeksKey)
-        mergeRaces(key: racesKey)
         mergeScalar(key: defaultGoalKey)
+        mergeScalar(key: streakModeKey)
+        mergeDictionary(key: cyclingWeeklyGoalsKey)
+        mergeStringSet(key: cyclingCompletedWeeksKey)
+        mergeScalar(key: cyclingDefaultGoalKey)
+        mergeScalar(key: cyclingStreakModeKey)
+        mergeRaces(key: racesKey)
         for key in settingKeys { mergeScalar(key: key) }
         Self.store.synchronize()
 
         dayTypeManager?.reload()
         weeklyGoalManager?.reload()
+        cyclingWeeklyGoalManager?.reload()
         raceManager?.reload()
         settingsManager?.reload()
     }

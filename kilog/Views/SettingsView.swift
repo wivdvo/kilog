@@ -11,6 +11,7 @@ struct SettingsView: View {
     @Bindable var settingsManager: SettingsManager
     var dayTypeManager: DayTypeManager
     var weeklyGoalManager: WeeklyGoalManager
+    var cyclingWeeklyGoalManager: WeeklyGoalManager
     var raceManager: RaceManager
     var healthKitManager: HealthKitManager
     @State private var showCopiedConfirmation = false
@@ -22,6 +23,13 @@ struct SettingsView: View {
         Binding(
             get: { weeklyGoalManager.defaultWeeklyGoal },
             set: { weeklyGoalManager.defaultWeeklyGoal = $0 }
+        )
+    }
+
+    private var cyclingDefaultGoalBinding: Binding<Double?> {
+        Binding(
+            get: { cyclingWeeklyGoalManager.defaultWeeklyGoal },
+            set: { cyclingWeeklyGoalManager.defaultWeeklyGoal = $0 }
         )
     }
 
@@ -39,28 +47,72 @@ struct SettingsView: View {
         )
     }
 
+    private var cyclingStreakDefaultOnlyBinding: Binding<Bool> {
+        Binding(
+            get: { cyclingWeeklyGoalManager.streakUsesDefaultGoalOnly },
+            set: {
+                cyclingWeeklyGoalManager.streakUsesDefaultGoalOnly = $0
+                cyclingWeeklyGoalManager.assessCompletedWeeks(
+                    weeklyMileage: healthKitManager.cyclingWeeklyMileage
+                )
+            }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    HStack {
-                        Text("Default Weekly Goal")
-                        Spacer()
-                        NumberField(placeholder: "None", value: defaultGoalBinding) {
-                            weeklyGoalManager.assessCompletedWeeks(
-                                weeklyMileage: healthKitManager.weeklyMileage
-                            )
+                    if settingsManager.includeRunning {
+                        HStack {
+                            // Label the field by activity only when both are shown.
+                            Text(settingsManager.includeCycling ? "Running" : "Default Weekly Goal")
+                            Spacer()
+                            NumberField(placeholder: "None", value: defaultGoalBinding) {
+                                weeklyGoalManager.assessCompletedWeeks(
+                                    weeklyMileage: healthKitManager.weeklyMileage
+                                )
+                            }
+                            .frame(width: 100)
+                            Text("km")
+                                .foregroundStyle(.secondary)
                         }
-                        .frame(width: 100)
-                        Text("km")
-                            .foregroundStyle(.secondary)
-                    }
-                    .listRowBackground(Color(white: 0.18))
-
-                    Toggle("Streak Uses Default Goal", isOn: streakDefaultOnlyBinding)
                         .listRowBackground(Color(white: 0.18))
+                    }
+
+                    if settingsManager.includeCycling {
+                        HStack {
+                            Text(settingsManager.includeRunning ? "Cycling" : "Default Weekly Goal")
+                            Spacer()
+                            NumberField(placeholder: "None", value: cyclingDefaultGoalBinding) {
+                                cyclingWeeklyGoalManager.assessCompletedWeeks(
+                                    weeklyMileage: healthKitManager.cyclingWeeklyMileage
+                                )
+                            }
+                            .frame(width: 100)
+                            Text("km")
+                                .foregroundStyle(.secondary)
+                        }
+                        .listRowBackground(Color(white: 0.18))
+                    }
+
+                    if settingsManager.includeRunning {
+                        Toggle(
+                            settingsManager.includeCycling ? "Running Streak Uses Default" : "Streak Uses Default Goal",
+                            isOn: streakDefaultOnlyBinding
+                        )
+                        .listRowBackground(Color(white: 0.18))
+                    }
+
+                    if settingsManager.includeCycling {
+                        Toggle(
+                            settingsManager.includeRunning ? "Cycling Streak Uses Default" : "Streak Uses Default Goal",
+                            isOn: cyclingStreakDefaultOnlyBinding
+                        )
+                        .listRowBackground(Color(white: 0.18))
+                    }
                 } header: {
-                    Text("Weekly Goal")
+                    Text("Default Weekly Goal")
                 } footer: {
                     Text("Optional. Applied to any week where you haven't set a specific goal. You'll still be reminded to set a goal for the current week. When Streak Uses Default Goal is on, your streak counts weeks that met the default goal, ignoring per-week goals.")
                 }
@@ -77,12 +129,27 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Running", isOn: $settingsManager.includeRunning)
+                        .listRowBackground(Color(white: 0.18))
+                    Toggle("Cycling", isOn: $settingsManager.includeCycling)
+                        .listRowBackground(Color(white: 0.18))
+                } header: {
+                    Text("Activities")
+                } footer: {
+                    Text("Choose which activities to track. When both are on, a Run / Bike switcher appears on the Overview.")
+                }
+
+                Section {
                     Toggle("Include Hiking", isOn: $settingsManager.includeHiking)
                         .listRowBackground(Color(white: 0.18))
+                        .disabled(!settingsManager.includeRunning)
+                    Toggle("Include Walking", isOn: $settingsManager.includeWalking)
+                        .listRowBackground(Color(white: 0.18))
+                        .disabled(!settingsManager.includeRunning)
                 } header: {
                     Text("Data Sources")
                 } footer: {
-                    Text("When Include Hiking is on, hiking distance is added to your running totals. Days that were mostly hiking are automatically marked with the hike shape, unless you've set the day's type yourself.")
+                    Text("When Include Hiking is on, hiking distance is added to your running totals. Days that were mostly hiking are automatically marked with the hike shape, unless you've set the day's type yourself. When Include Walking is on, walking distance is added to your running totals too.")
                 }
 
                 Section {

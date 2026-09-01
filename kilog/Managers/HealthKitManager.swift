@@ -17,13 +17,34 @@ class HealthKitManager {
     @ObservationIgnored private let healthStore = HKHealthStore()
     var weeklyMileage: [WeeklyMileage] = []
     var dailyMileage: [DailyMileage] = []
+    // Cycling equivalents of the running totals above.
+    var cyclingWeeklyMileage: [WeeklyMileage] = []
+    var cyclingDailyMileage: [DailyMileage] = []
     // Days (keyed by start-of-day) where hiking made up the majority of the
     // day's distance. Used to auto-classify those days as hikes unless the user
     // has set an explicit type.
     var autoHikeDates: Set<Date> = []
+    // Days that were mostly walking, auto-classified as walks (purple squircle).
+    var autoWalkDates: Set<Date> = []
+    // Cycling equivalent: days that were mostly indoor cycling, auto-classified
+    // with the same orange circle used for hikes on the running page.
+    var autoIndoorCycleDates: Set<Date> = []
     var isAuthorized = false
     var authorizationError: Error?
+    @ObservationIgnored var includeRunning: Bool = true
+    @ObservationIgnored var includeCycling: Bool = true
     @ObservationIgnored var includeHiking: Bool = true
+    @ObservationIgnored var includeWalking: Bool = false
+
+    /// The weekly totals for the given activity.
+    func weeklyMileage(for activity: ActivityMode) -> [WeeklyMileage] {
+        activity == .bike ? cyclingWeeklyMileage : weeklyMileage
+    }
+
+    /// The daily totals for the given activity.
+    func dailyMileage(for activity: ActivityMode) -> [DailyMileage] {
+        activity == .bike ? cyclingDailyMileage : dailyMileage
+    }
 
     // Tracks the in-flight fetch so overlapping refreshes (scene activation,
     // toggling hiking, etc.) coalesce and stale results can't clobber newer ones.
@@ -40,10 +61,11 @@ class HealthKitManager {
         }
 
         let distanceType = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning)!
+        let cyclingDistanceType = HKQuantityType.quantityType(forIdentifier: .distanceCycling)!
         let workoutType = HKObjectType.workoutType()
 
         do {
-            try await healthStore.requestAuthorization(toShare: [], read: [distanceType, workoutType])
+            try await healthStore.requestAuthorization(toShare: [], read: [distanceType, cyclingDistanceType, workoutType])
             isAuthorized = true
             await fetchMileage()
         } catch {
@@ -86,34 +108,116 @@ class HealthKitManager {
             return
         }
 
-        // Fetch every relevant workout in the window once.
-        let workouts = await fetchWorkouts(from: windowStart, to: now)
+        // MARK: Running (+ hiking)
 
-        // A newer fetch superseded this one while the query was running.
-        if Task.isCancelled { return }
+        if includeRunning {
+            // Fetch every relevant workout in the window once.
+            let workouts = await fetchWorkouts(activityPredicate: runningActivityPredicate(), from: windowStart, to: now)
 
-        // Sum distances into per-day buckets keyed by the workout's start day,
-        // tracking hiking distance separately so we can flag days that were
-        // mostly hiking.
-        var metersByDay: [Date: Double] = [:]
-        var hikingMetersByDay: [Date: Double] = [:]
-        for workout in workouts {
-            let day = calendar.startOfDay(for: workout.startDate)
-            let meters = workout.totalDistance?.doubleValue(for: .meter()) ?? 0
-            metersByDay[day, default: 0] += meters
-            if workout.workoutActivityType == .hiking {
-                hikingMetersByDay[day, default: 0] += meters
+            // A newer fetch superseded this one while the query was running.
+            if Task.isCancelled { return }
+
+            // Sum distances into per-day buckets keyed by the workout's start day,
+            // tracking hiking and walking distance separately so we can flag days
+            // that were mostly one or the other.
+            var metersByDay: [Date: Double] = [:]
+            var hikingMetersByDay: [Date: Double] = [:]
+            var walkingMetersByDay: [Date: Double] = [:]
+            for workout in workouts {
+                let day = calendar.startOfDay(for: workout.startDate)
+                let meters = workout.totalDistance?.doubleValue(for: .meter()) ?? 0
+                metersByDay[day, default: 0] += meters
+                if workout.workoutActivityType == .hiking {
+                    hikingMetersByDay[day, default: 0] += meters
+                } else if workout.workoutActivityType == .walking {
+                    walkingMetersByDay[day, default: 0] += meters
+                }
             }
+
+            // A day counts as an auto-hike (or auto-walk) when that activity is
+            // more than half the day's distance.
+            var hikeDates: Set<Date> = []
+            var walkDates: Set<Date> = []
+            for (day, total) in metersByDay where total > 0 {
+                if (hikingMetersByDay[day] ?? 0) > total / 2 {
+                    hikeDates.insert(day)
+                } else if (walkingMetersByDay[day] ?? 0) > total / 2 {
+                    walkDates.insert(day)
+                }
+            }
+
+            let (weeks, days) = buildBuckets(
+                metersByDay: metersByDay,
+                calendar: calendar,
+                currentWeekStart: currentWeekStart,
+                numberOfWeeks: numberOfWeeks
+            )
+            weeklyMileage = weeks
+            dailyMileage = days
+            autoHikeDates = hikeDates
+            autoWalkDates = walkDates
+        } else {
+            weeklyMileage = []
+            dailyMileage = []
+            autoHikeDates = []
+            autoWalkDates = []
         }
 
-        // A day counts as an auto-hike when hiking is more than half its distance.
-        var hikeDates: Set<Date> = []
-        for (day, total) in metersByDay where total > 0 {
-            if (hikingMetersByDay[day] ?? 0) > total / 2 {
-                hikeDates.insert(day)
-            }
-        }
+        // MARK: Cycling
 
+        if includeCycling {
+            let workouts = await fetchWorkouts(activityPredicate: HKQuery.predicateForWorkouts(with: .cycling), from: windowStart, to: now)
+            if Task.isCancelled { return }
+
+            // Indoor and outdoor cycling both count toward the totals; indoor
+            // meters are tracked separately so we can flag mostly-indoor days.
+            var metersByDay: [Date: Double] = [:]
+            var indoorMetersByDay: [Date: Double] = [:]
+            for workout in workouts {
+                let day = calendar.startOfDay(for: workout.startDate)
+                let meters = workout.totalDistance?.doubleValue(for: .meter()) ?? 0
+                metersByDay[day, default: 0] += meters
+                if (workout.metadata?[HKMetadataKeyIndoorWorkout] as? Bool) == true {
+                    indoorMetersByDay[day, default: 0] += meters
+                }
+            }
+
+            // A day counts as auto-indoor when indoor cycling is more than half
+            // its distance.
+            var indoorDates: Set<Date> = []
+            for (day, total) in metersByDay where total > 0 {
+                if (indoorMetersByDay[day] ?? 0) > total / 2 {
+                    indoorDates.insert(day)
+                }
+            }
+
+            let (weeks, days) = buildBuckets(
+                metersByDay: metersByDay,
+                calendar: calendar,
+                currentWeekStart: currentWeekStart,
+                numberOfWeeks: numberOfWeeks
+            )
+            cyclingWeeklyMileage = weeks
+            cyclingDailyMileage = days
+            autoIndoorCycleDates = indoorDates
+        } else {
+            cyclingWeeklyMileage = []
+            cyclingDailyMileage = []
+            autoIndoorCycleDates = []
+        }
+    }
+
+    // MARK: Private Helpers
+
+    /// Buckets per-day distances (in meters) into daily and weekly totals for
+    /// the trailing window, returning weeks in chronological order and days
+    /// sorted ascending.
+    private func buildBuckets(
+        metersByDay: [Date: Double],
+        calendar: Calendar,
+        currentWeekStart: Date,
+        numberOfWeeks: Int
+    ) -> (weeks: [WeeklyMileage], days: [DailyMileage]) {
         var weeks: [WeeklyMileage] = []
         var days: [DailyMileage] = []
 
@@ -147,30 +251,32 @@ class HealthKitManager {
             ), at: 0) // Insert at beginning to maintain chronological order
         }
 
-        weeklyMileage = weeks
-        dailyMileage = days.sorted { $0.date < $1.date }
-        autoHikeDates = hikeDates
+        return (weeks, days.sorted { $0.date < $1.date })
     }
 
-    // MARK: Private Helpers
-
-    /// Fetches all running (and optionally hiking) workouts overlapping the given range.
-    private func fetchWorkouts(from startDate: Date, to endDate: Date) async -> [HKWorkout] {
+    /// Predicate matching running workouts, plus hiking and/or walking when enabled.
+    private func runningActivityPredicate() -> NSPredicate {
         // Predicate for running workouts (includes outdoor, treadmill, and trail)
-        let runningPredicate = HKQuery.predicateForWorkouts(with: .running)
+        var predicates = [HKQuery.predicateForWorkouts(with: .running)]
 
-        // Optionally include hiking workouts
-        let workoutTypePredicate: NSPredicate
+        // Optionally fold hiking and walking distance into the running totals.
         if includeHiking {
-            let hikingPredicate = HKQuery.predicateForWorkouts(with: .hiking)
-            workoutTypePredicate = NSCompoundPredicate(orPredicateWithSubpredicates: [runningPredicate, hikingPredicate])
-        } else {
-            workoutTypePredicate = runningPredicate
+            predicates.append(HKQuery.predicateForWorkouts(with: .hiking))
+        }
+        if includeWalking {
+            predicates.append(HKQuery.predicateForWorkouts(with: .walking))
         }
 
+        return predicates.count == 1
+            ? predicates[0]
+            : NSCompoundPredicate(orPredicateWithSubpredicates: predicates)
+    }
+
+    /// Fetches all workouts matching the given activity predicate overlapping the range.
+    private func fetchWorkouts(activityPredicate: NSPredicate, from startDate: Date, to endDate: Date) async -> [HKWorkout] {
         // Date range predicate - no options means workouts that overlap with the range
         let datePredicate = HKQuery.predicateForSamples(withStart: startDate, end: endDate, options: [])
-        let compound = NSCompoundPredicate(andPredicateWithSubpredicates: [workoutTypePredicate, datePredicate])
+        let compound = NSCompoundPredicate(andPredicateWithSubpredicates: [activityPredicate, datePredicate])
 
         return await withCheckedContinuation { continuation in
             let query = HKSampleQuery(

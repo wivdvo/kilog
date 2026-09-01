@@ -27,10 +27,13 @@ class WeeklyGoalManager {
         didSet { saveStreakMode() }
     }
 
-    private let userDefaultsKey = "weeklyGoals"
-    private let completedWeeksKey = "completedWeeks"
-    private let defaultGoalKey = "defaultWeeklyGoal"
-    private let streakModeKey = "streakUsesDefaultGoalOnly"
+    // Storage keys are namespaced per activity. Running uses the original,
+    // unsuffixed keys for backward compatibility; cycling gets its own set so
+    // the two activities keep entirely separate goals, streaks and defaults.
+    private let userDefaultsKey: String
+    private let completedWeeksKey: String
+    private let defaultGoalKey: String
+    private let streakModeKey: String
 
     // Cached rather than re-allocated on every key computation — DateFormatter
     // creation is expensive and these run inside streak/render hot paths.
@@ -46,7 +49,12 @@ class WeeklyGoalManager {
         return cal
     }
 
-    init() {
+    init(namespace: String = "") {
+        let suffix = namespace.isEmpty ? "" : "_" + namespace
+        userDefaultsKey = "weeklyGoals" + suffix
+        completedWeeksKey = "completedWeeks" + suffix
+        defaultGoalKey = "defaultWeeklyGoal" + suffix
+        streakModeKey = "streakUsesDefaultGoalOnly" + suffix
         loadFromUserDefaults()
         cleanupOldGoals()
     }
