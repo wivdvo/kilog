@@ -125,7 +125,7 @@ struct HomeView: View {
                             dailyMileage: healthKitManager.dailyMileage,
                             dayTypeManager: dayTypeManager,
                             settingsManager: settingsManager,
-                            autoHikeDates: settingsManager.autoDetectHikes ? healthKitManager.autoHikeDates : []
+                            autoHikeDates: healthKitManager.autoHikeDates
                         )
                         .padding()
                         .background(Color(white: 0.18))

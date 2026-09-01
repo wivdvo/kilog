@@ -36,16 +36,12 @@ class SettingsManager {
     var includeHiking: Bool = true {
         didSet { saveToUserDefaults() }
     }
-    var autoDetectHikes: Bool = true {
-        didSet { saveToUserDefaults() }
-    }
     var hideGoalMarkersWhenMet: Bool = true {
         didSet { saveToUserDefaults() }
     }
 
     private let useUniformShapesKey = "settings_useUniformShapes"
     private let includeHikingKey = "settings_includeHiking"
-    private let autoDetectHikesKey = "settings_autoDetectHikes"
     private let hideGoalMarkersWhenMetKey = "settings_hideGoalMarkersWhenMet"
     @ObservationIgnored private var isLoading = false
 
@@ -65,6 +61,7 @@ class SettingsManager {
         case .workout: return workoutColor
         case .race:    return raceColor
         case .hike:    return hikeColor
+        case .trail:   return hikeColor
         }
     }
 
@@ -81,12 +78,10 @@ class SettingsManager {
         let store = CloudSyncManager.store
         defaults.set(useUniformShapes, forKey: useUniformShapesKey)
         defaults.set(includeHiking, forKey: includeHikingKey)
-        defaults.set(autoDetectHikes, forKey: autoDetectHikesKey)
         defaults.set(hideGoalMarkersWhenMet, forKey: hideGoalMarkersWhenMetKey)
 
         store.set(useUniformShapes, forKey: useUniformShapesKey)
         store.set(includeHiking, forKey: includeHikingKey)
-        store.set(autoDetectHikes, forKey: autoDetectHikesKey)
         store.set(hideGoalMarkersWhenMet, forKey: hideGoalMarkersWhenMetKey)
     }
 
@@ -100,9 +95,6 @@ class SettingsManager {
         }
         if defaults.object(forKey: includeHikingKey) != nil {
             includeHiking = defaults.bool(forKey: includeHikingKey)
-        }
-        if defaults.object(forKey: autoDetectHikesKey) != nil {
-            autoDetectHikes = defaults.bool(forKey: autoDetectHikesKey)
         }
         if defaults.object(forKey: hideGoalMarkersWhenMetKey) != nil {
             hideGoalMarkersWhenMet = defaults.bool(forKey: hideGoalMarkersWhenMetKey)

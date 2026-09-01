@@ -146,6 +146,7 @@ struct WeekRow: View {
         case .workout: return workoutColor
         case .race:    return raceColor
         case .hike:    return hikeColor
+        case .trail:   return hikeColor
         }
     }
     
@@ -199,6 +200,11 @@ struct DayCell: View {
     let colorForType: (DayType) -> Color
     let onSetDayType: (DayType) -> Void
 
+    // Hikes are auto-detected only, so they're never offered in the menu.
+    private var availableTypes: [DayType] {
+        DayType.allCases.filter { $0 != .hike }
+    }
+
     private let shapeSize: CGFloat = 42
 
     // MARK: Computed Properties
@@ -242,7 +248,7 @@ struct DayCell: View {
                                 .frame(width: shapeSize, height: shapeSize)
                         } else {
                             switch dayType {
-                            case .normal:
+                            case .normal, .trail:
                                 RoundedRectangle(cornerRadius: 8)
                                     .fill(shapeColor)
                                     .frame(width: shapeSize, height: shapeSize)
@@ -275,7 +281,7 @@ struct DayCell: View {
         .frame(height: 44)
         .contextMenu {
             if !isFuture {
-                ForEach(DayType.allCases, id: \.self) { type in
+                ForEach(availableTypes, id: \.self) { type in
                     Button {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
                             onSetDayType(type)
@@ -297,6 +303,7 @@ struct DayCell: View {
         case .workout: return "hexagon.fill"
         case .race:    return "hexagon.fill"
         case .hike:    return "circle.fill"
+        case .trail:   return "square.fill"
         }
     }
 }

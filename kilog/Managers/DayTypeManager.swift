@@ -10,6 +10,7 @@ import Observation
 
 enum DayType: String, CaseIterable {
     case normal
+    case trail
     case workout
     case race
     case hike
@@ -17,6 +18,7 @@ enum DayType: String, CaseIterable {
     var displayName: String {
         switch self {
         case .normal: return "Run"
+        case .trail: return "Trail"
         case .workout: return "Workout"
         case .race: return "Race"
         case .hike: return "Hike"

@@ -79,13 +79,10 @@ struct SettingsView: View {
                 Section {
                     Toggle("Include Hiking", isOn: $settingsManager.includeHiking)
                         .listRowBackground(Color(white: 0.18))
-                    Toggle("Auto-Detect Hikes", isOn: $settingsManager.autoDetectHikes)
-                        .listRowBackground(Color(white: 0.18))
-                        .disabled(!settingsManager.includeHiking)
                 } header: {
                     Text("Data Sources")
                 } footer: {
-                    Text("When Include Hiking is on, hiking distance is added to your running totals. Auto-Detect Hikes marks days that were mostly hiking with the hike shape, unless you've set the day's type yourself.")
+                    Text("When Include Hiking is on, hiking distance is added to your running totals. Days that were mostly hiking are automatically marked with the hike shape, unless you've set the day's type yourself.")
                 }
 
                 Section {
