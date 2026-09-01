@@ -118,14 +118,12 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Uniform Shapes", isOn: $settingsManager.useUniformShapes)
-                        .listRowBackground(Color(white: 0.18))
                     Toggle("Hide Met Goal Markers", isOn: $settingsManager.hideGoalMarkersWhenMet)
                         .listRowBackground(Color(white: 0.18))
                 } header: {
                     Text("Display")
                 } footer: {
-                    Text("When uniform shapes is on, all run types use squares instead of different shapes. When hide met goal markers is on, goal diamonds are only shown when the goal exceeds actual distance.")
+                    Text("When hide met goal markers is on, goal diamonds are only shown when the goal exceeds actual distance.")
                 }
 
                 Section {

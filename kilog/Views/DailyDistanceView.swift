@@ -52,7 +52,7 @@ struct DailyDistanceView: View {
             Text("Daily Distance")
                 .font(.title2)
                 .bold()
-            
+
             if dailyMileage.isEmpty {
                 Text("No data available")
                     .foregroundStyle(.secondary)
@@ -61,7 +61,6 @@ struct DailyDistanceView: View {
             } else {
                 let scaling = distanceScaling
                 let grouped = mileageByWeek
-                let useUniform = settingsManager.useUniformShapes
                 let normalColor = settingsManager.primaryColor
                 let workoutCol = settingsManager.workoutColor
                 let raceCol = settingsManager.raceColor
@@ -91,7 +90,6 @@ struct DailyDistanceView: View {
                             activity: activity,
                             autoTypes: autoTypes,
                             distanceScaling: scaling,
-                            useUniformShapes: useUniform,
                             primaryColor: normalColor,
                             workoutColor: workoutCol,
                             raceColor: raceCol,
@@ -119,7 +117,6 @@ struct WeekRow: View {
     var activity: ActivityMode = .run
     let autoTypes: [Date: DayType]
     let distanceScaling: (globalMin: Double, maxByType: [DayType: Double])
-    let useUniformShapes: Bool
     let primaryColor: Color
     let workoutColor: Color
     let raceColor: Color
@@ -147,12 +144,12 @@ struct WeekRow: View {
 
     private func color(for dayType: DayType) -> Color {
         switch dayType {
-        case .normal:  return primaryColor
-        case .workout: return workoutColor
-        case .race:    return raceColor
-        case .hike:    return hikeColor
-        case .trail:   return hikeColor
-        case .walk:    return workoutColor
+        case .normal:  return primaryColor   // green
+        case .trail:   return primaryColor   // green
+        case .walk:    return hikeColor       // orange
+        case .hike:    return hikeColor       // orange
+        case .workout: return workoutColor    // purple
+        case .race:    return workoutColor    // purple
         }
     }
     
@@ -174,7 +171,6 @@ struct WeekRow: View {
                             date: dayData.date,
                             dayType: type,
                             distanceRange: type == .race ? nil : distanceScaling.maxByType[type].map { (min: distanceScaling.globalMin, max: $0) },
-                            useUniformShapes: useUniformShapes,
                             activity: activity,
                             dayColor: color(for: type),
                             colorForType: color(for:),
@@ -202,7 +198,6 @@ struct DayCell: View {
     let date: Date
     let dayType: DayType
     let distanceRange: (min: Double, max: Double)?
-    let useUniformShapes: Bool
     var activity: ActivityMode = .run
     let dayColor: Color
     let colorForType: (DayType) -> Color
@@ -256,25 +251,15 @@ struct DayCell: View {
                 ZStack {
                     // Background shape
                     Group {
-                        if useUniformShapes {
+                        switch dayType {
+                        case .normal, .walk, .workout:
                             RoundedRectangle(cornerRadius: 8)
                                 .fill(shapeColor)
                                 .frame(width: shapeSize, height: shapeSize)
-                        } else {
-                            switch dayType {
-                            case .normal, .trail, .walk:
-                                RoundedRectangle(cornerRadius: 8)
-                                    .fill(shapeColor)
-                                    .frame(width: shapeSize, height: shapeSize)
-                            case .workout, .race:
-                                Hexagon()
-                                    .fill(shapeColor)
-                                    .frame(width: shapeSize, height: shapeSize)
-                            case .hike:
-                                Circle()
-                                    .fill(shapeColor)
-                                    .frame(width: shapeSize, height: shapeSize)
-                            }
+                        case .trail, .hike, .race:
+                            Circle()
+                                .fill(shapeColor)
+                                .frame(width: shapeSize, height: shapeSize)
                         }
                     }
 
@@ -314,11 +299,11 @@ struct DayCell: View {
     private func symbolName(for type: DayType) -> String {
         switch type {
         case .normal:  return "square.fill"
-        case .workout: return "hexagon.fill"
-        case .race:    return "hexagon.fill"
-        case .hike:    return "circle.fill"
-        case .trail:   return "square.fill"
+        case .trail:   return "circle.fill"
         case .walk:    return "square.fill"
+        case .hike:    return "circle.fill"
+        case .workout: return "square.fill"
+        case .race:    return "circle.fill"
         }
     }
 }

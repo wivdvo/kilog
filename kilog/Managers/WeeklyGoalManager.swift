@@ -12,7 +12,19 @@ import Observation
 @Observable
 class WeeklyGoalManager {
     private(set) var weeklyGoals: [String: Double] = [:]
-    private(set) var completedWeeks: Set<String> = []
+
+    // Two independent completion records per week, one per streak rule, so the
+    // streak can be computed under either rule without the (16-week) mileage
+    // window — and toggling the streak mode never loses history. Both sync to
+    // iCloud.
+    private(set) var completedWeeksDefaultOnly: Set<String> = []  // met the default goal
+    private(set) var completedWeeksEffective: Set<String> = []    // met the effective (per-week → default) goal
+
+    /// The completion set that applies under the current streak mode. Used by
+    /// the UI (week checkmarks) and the streak calculations.
+    var completedWeeks: Set<String> {
+        streakUsesDefaultGoalOnly ? completedWeeksDefaultOnly : completedWeeksEffective
+    }
 
     /// Optional fallback goal applied to any week without an explicit goal.
     /// Persisted separately from per-week goals; `nil` means unset.
@@ -31,7 +43,9 @@ class WeeklyGoalManager {
     // unsuffixed keys for backward compatibility; cycling gets its own set so
     // the two activities keep entirely separate goals, streaks and defaults.
     private let userDefaultsKey: String
-    private let completedWeeksKey: String
+    private let completedWeeksDefaultOnlyKey: String
+    private let completedWeeksEffectiveKey: String
+    private let legacyCompletedWeeksKey: String  // old single set, for one-time migration
     private let defaultGoalKey: String
     private let streakModeKey: String
 
@@ -52,7 +66,9 @@ class WeeklyGoalManager {
     init(namespace: String = "") {
         let suffix = namespace.isEmpty ? "" : "_" + namespace
         userDefaultsKey = "weeklyGoals" + suffix
-        completedWeeksKey = "completedWeeks" + suffix
+        completedWeeksDefaultOnlyKey = "completedWeeksDefaultOnly" + suffix
+        completedWeeksEffectiveKey = "completedWeeksEffective" + suffix
+        legacyCompletedWeeksKey = "completedWeeks" + suffix
         defaultGoalKey = "defaultWeeklyGoal" + suffix
         streakModeKey = "streakUsesDefaultGoalOnly" + suffix
         loadFromUserDefaults()
@@ -103,11 +119,6 @@ class WeeklyGoalManager {
         return effectiveGoal(for: date)
     }
 
-    func restoreCompletedWeeks(_ weeks: [String]) {
-        completedWeeks = Set(weeks)
-        saveCompletedWeeks()
-    }
-    
     // MARK: Streak
     
     /// Assess completed weeks based on actual mileage vs goals.
@@ -116,25 +127,47 @@ class WeeklyGoalManager {
         // Only assess weeks that have ended (not the current week)
         let now = Date()
         var changed = false
-        
+
         for week in weeklyMileage {
             guard week.weekEndDate <= now else { continue }
             let key = weekKey(for: week.weekStartDate)
-            guard let goal = streakGoal(for: week.weekStartDate) else { continue }
-            
-            let achieved = week.distanceInKm >= goal
-            if achieved && !completedWeeks.contains(key) {
-                completedWeeks.insert(key)
-                changed = true
-            } else if !achieved && completedWeeks.contains(key) {
-                completedWeeks.remove(key)
-                changed = true
+
+            // Default-goal rule: complete only if a default goal exists and was met.
+            let defaultAchieved: Bool
+            if let def = defaultWeeklyGoal, def > 0 {
+                defaultAchieved = week.distanceInKm >= def
+            } else {
+                defaultAchieved = false
             }
+            changed = updateMembership(&completedWeeksDefaultOnly, key: key, achieved: defaultAchieved) || changed
+
+            // Effective-goal rule: per-week explicit goal, falling back to default.
+            let effectiveAchieved: Bool
+            if let eff = effectiveGoal(for: week.weekStartDate) {
+                effectiveAchieved = week.distanceInKm >= eff
+            } else {
+                effectiveAchieved = false
+            }
+            changed = updateMembership(&completedWeeksEffective, key: key, achieved: effectiveAchieved) || changed
         }
-        
+
         if changed {
             saveCompletedWeeks()
         }
+    }
+
+    /// Insert or remove `key` in `set` to match `achieved`. Returns whether the
+    /// set changed.
+    private func updateMembership(_ set: inout Set<String>, key: String, achieved: Bool) -> Bool {
+        if achieved && !set.contains(key) {
+            set.insert(key)
+            return true
+        }
+        if !achieved && set.contains(key) {
+            set.remove(key)
+            return true
+        }
+        return false
     }
     
     /// Current streak: number of consecutive completed weeks ending at the most recent past week.
@@ -152,16 +185,18 @@ class WeeklyGoalManager {
 
         while true {
             let key = formatter.string(from: checkDate)
-            // Only count weeks that had a goal (explicit or default)
-            if streakGoal(for: checkDate) != nil {
-                if completedWeeks.contains(key) {
-                    streak += 1
-                } else {
-                    break
-                }
+            if completedWeeks.contains(key) {
+                // A completed week always extends the streak — even beyond the
+                // 16-week data window, where its per-week goal may have been
+                // pruned. The completion record (synced via iCloud) is the
+                // source of truth, so streaks aren't capped at 16 weeks.
+                streak += 1
+            } else if streakGoal(for: checkDate) != nil {
+                // Had a goal but didn't meet it — streak ends.
+                break
             } else {
-                // No goal set for this week — skip it (don't break the streak)
-                // But stop if we go back more than a year
+                // No goal set for this week — skip it (don't break the streak).
+                // But stop if we go back more than a year.
                 if let oneYearAgo = calendar.date(byAdding: .year, value: -1, to: Date()),
                    checkDate < oneYearAgo {
                     break
@@ -198,13 +233,14 @@ class WeeklyGoalManager {
 
         while checkDate <= latest {
             let key = formatter.string(from: checkDate)
-            if streakGoal(for: checkDate) != nil {
-                if completedWeeks.contains(key) {
-                    current += 1
-                    longest = max(longest, current)
-                } else {
-                    current = 0
-                }
+            if completedWeeks.contains(key) {
+                // Completed weeks always count, even if their goal was later
+                // pruned (see currentStreak).
+                current += 1
+                longest = max(longest, current)
+            } else if streakGoal(for: checkDate) != nil {
+                // Had a goal but missed it — reset.
+                current = 0
             }
             // Weeks without a goal are skipped without breaking the streak.
             guard let next = calendar.date(byAdding: .weekOfYear, value: 1, to: checkDate) else { break }
@@ -220,9 +256,12 @@ class WeeklyGoalManager {
     }
 
     private func saveCompletedWeeks() {
-        let weeks = Array(completedWeeks)
-        UserDefaults.standard.set(weeks, forKey: completedWeeksKey)
-        CloudSyncManager.store.set(weeks, forKey: completedWeeksKey)
+        let defaultOnly = Array(completedWeeksDefaultOnly)
+        let effective = Array(completedWeeksEffective)
+        UserDefaults.standard.set(defaultOnly, forKey: completedWeeksDefaultOnlyKey)
+        UserDefaults.standard.set(effective, forKey: completedWeeksEffectiveKey)
+        CloudSyncManager.store.set(defaultOnly, forKey: completedWeeksDefaultOnlyKey)
+        CloudSyncManager.store.set(effective, forKey: completedWeeksEffectiveKey)
     }
     
     // MARK: Cleanup
@@ -273,8 +312,21 @@ class WeeklyGoalManager {
         if let dict = UserDefaults.standard.dictionary(forKey: userDefaultsKey) as? [String: Double] {
             weeklyGoals = dict
         }
-        if let arr = UserDefaults.standard.stringArray(forKey: completedWeeksKey) {
-            completedWeeks = Set(arr)
+        let hasNewSets = UserDefaults.standard.object(forKey: completedWeeksDefaultOnlyKey) != nil
+            || UserDefaults.standard.object(forKey: completedWeeksEffectiveKey) != nil
+        if let arr = UserDefaults.standard.stringArray(forKey: completedWeeksDefaultOnlyKey) {
+            completedWeeksDefaultOnly = Set(arr)
+        }
+        if let arr = UserDefaults.standard.stringArray(forKey: completedWeeksEffectiveKey) {
+            completedWeeksEffective = Set(arr)
+        }
+        // One-time migration: seed both new sets from the old single set the
+        // first time this version runs (best-effort — the old set was assessed
+        // under whichever mode was active).
+        if !hasNewSets, let legacy = UserDefaults.standard.stringArray(forKey: legacyCompletedWeeksKey) {
+            let migrated = Set(legacy)
+            completedWeeksDefaultOnly = migrated
+            completedWeeksEffective = migrated
         }
         if UserDefaults.standard.object(forKey: defaultGoalKey) != nil {
             let goal = UserDefaults.standard.double(forKey: defaultGoalKey)

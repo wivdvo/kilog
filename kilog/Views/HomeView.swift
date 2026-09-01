@@ -156,7 +156,16 @@ struct HomeView: View {
                         }
                     }
 
-                    if healthKitManager.isAuthorized {
+                    if !healthKitManager.isAuthorized {
+                        HealthAccessPrompt(healthKitManager: healthKitManager)
+                    } else if !healthKitManager.hasLoadedOnce {
+                        // Authorized but the first fetch hasn't finished yet: show
+                        // a spinner until data is populated, so the charts never
+                        // flash all-zero. Later background refreshes keep the
+                        // existing data on screen instead of showing this again.
+                        ProgressView("Loading…")
+                            .frame(maxWidth: .infinity, minHeight: 300)
+                    } else {
                         // Goal Setting Banner
                         if shouldShowGoalBanner {
                             GoalBannerView(
@@ -175,7 +184,7 @@ struct HomeView: View {
                             selectedDate: $selectedDate,
                             selectedWeek: selectedWeek
                         )
-                        
+
                         // Daily Distance View
                         DailyDistanceView(
                             dailyMileage: displayedDailyMileage,
@@ -187,9 +196,6 @@ struct HomeView: View {
                         .padding()
                         .background(Color(white: 0.18))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                    } else {
-                        HealthAccessPrompt(healthKitManager: healthKitManager)
                     }
                 }
                 .padding()
@@ -224,13 +230,13 @@ private struct WeeklyDistanceChart: View {
     var settingsManager: SettingsManager
     @Binding var selectedDate: Date?
     let selectedWeek: WeeklyMileage?
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Weekly Distance")
                 .font(.title2)
                 .bold()
-            
+
             if weeklyMileage.isEmpty {
                 Text("No data available")
                     .foregroundStyle(.secondary)
@@ -251,7 +257,7 @@ private struct WeeklyDistanceChart: View {
                             .foregroundStyle(settingsManager.goalDotColor)
                             .symbol(.diamond)
                         }
-                        
+
                         LineMark(
                             x: .value("Week", week.weekStartDate),
                             y: .value("Distance", week.distanceInKm),
@@ -259,7 +265,7 @@ private struct WeeklyDistanceChart: View {
                         )
                         .foregroundStyle(settingsManager.primaryColor)
                         .lineStyle(StrokeStyle(lineWidth: 3))
-                        
+
                         PointMark(
                             x: .value("Week", week.weekStartDate),
                             y: .value("Distance", week.distanceInKm)
@@ -320,28 +326,28 @@ private struct WeeklyDistanceChart: View {
 private struct WeekSelectionInfo: View {
     let week: WeeklyMileage
     var weeklyGoalManager: WeeklyGoalManager
-    
+
     private var weekGoal: Double? {
         weeklyGoalManager.effectiveGoal(for: week.weekStartDate)
     }
-    
+
     private var goalAchieved: Bool {
         guard let goal = weekGoal else { return false }
         return week.distanceInKm >= goal
     }
-    
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(week.weekRangeLabel)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            
+
             HStack(spacing: 8) {
                 Text(String(format: "%.1f km", week.distanceInKm))
                     .font(.title3)
                     .fontWeight(.semibold)
                     .foregroundStyle(.primary)
-                
+
                 if let goal = weekGoal {
                     HStack(spacing: 4) {
                         Text("/ \(String(format: "%.1f", goal)) km")
