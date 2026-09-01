@@ -19,6 +19,7 @@ struct HomeView: View {
     var healthKitManager: HealthKitManager
     var dayTypeManager: DayTypeManager
     var weeklyGoalManager: WeeklyGoalManager
+    var cyclingWeeklyGoalManager: WeeklyGoalManager
     var settingsManager: SettingsManager
     var raceManager: RaceManager
     @Binding var selectedTab: Int
@@ -43,6 +44,12 @@ struct HomeView: View {
             return selectedActivity
         }
         return settingsManager.includeCycling && !settingsManager.includeRunning ? .bike : .run
+    }
+
+    // The goal manager for the current activity — running and cycling keep
+    // entirely separate goals and streaks.
+    private var goalManager: WeeklyGoalManager {
+        activity == .bike ? cyclingWeeklyGoalManager : weeklyGoalManager
     }
 
     private var displayedWeeklyMileage: [WeeklyMileage] {
@@ -80,7 +87,7 @@ struct HomeView: View {
 
     private var shouldShowGoalBanner: Bool {
         guard let currentWeek = currentWeek else { return false }
-        let hasNoGoal = weeklyGoalManager.getGoal(for: currentWeek.weekStartDate) == nil
+        let hasNoGoal = goalManager.getGoal(for: currentWeek.weekStartDate) == nil
 
         // Re-show banner on Sunday even if previously dismissed
         if hasClosedGoalBanner && isSunday && hasNoGoal {
@@ -148,7 +155,7 @@ struct HomeView: View {
                         // Weekly Mileage Chart
                         WeeklyDistanceChart(
                             weeklyMileage: displayedWeeklyMileage,
-                            weeklyGoalManager: weeklyGoalManager,
+                            weeklyGoalManager: goalManager,
                             settingsManager: settingsManager,
                             selectedDate: $selectedDate,
                             selectedWeek: selectedWeek
@@ -179,6 +186,7 @@ struct HomeView: View {
                 if HKHealthStore.isHealthDataAvailable() {
                     await healthKitManager.requestAuthorization()
                     weeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.weeklyMileage)
+                    cyclingWeeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.cyclingWeeklyMileage)
                 }
             }
             // Re-show the banner when a new week begins (a week the user hasn't

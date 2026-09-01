@@ -11,6 +11,7 @@ struct SettingsView: View {
     @Bindable var settingsManager: SettingsManager
     var dayTypeManager: DayTypeManager
     var weeklyGoalManager: WeeklyGoalManager
+    var cyclingWeeklyGoalManager: WeeklyGoalManager
     var raceManager: RaceManager
     var healthKitManager: HealthKitManager
     @State private var showCopiedConfirmation = false
@@ -22,6 +23,13 @@ struct SettingsView: View {
         Binding(
             get: { weeklyGoalManager.defaultWeeklyGoal },
             set: { weeklyGoalManager.defaultWeeklyGoal = $0 }
+        )
+    }
+
+    private var cyclingDefaultGoalBinding: Binding<Double?> {
+        Binding(
+            get: { cyclingWeeklyGoalManager.defaultWeeklyGoal },
+            set: { cyclingWeeklyGoalManager.defaultWeeklyGoal = $0 }
         )
     }
 
@@ -43,24 +51,45 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 Section {
-                    HStack {
-                        Text("Default Weekly Goal")
-                        Spacer()
-                        NumberField(placeholder: "None", value: defaultGoalBinding) {
-                            weeklyGoalManager.assessCompletedWeeks(
-                                weeklyMileage: healthKitManager.weeklyMileage
-                            )
+                    if settingsManager.includeRunning {
+                        HStack {
+                            // Label the field by activity only when both are shown.
+                            Text(settingsManager.includeCycling ? "Running" : "Default Weekly Goal")
+                            Spacer()
+                            NumberField(placeholder: "None", value: defaultGoalBinding) {
+                                weeklyGoalManager.assessCompletedWeeks(
+                                    weeklyMileage: healthKitManager.weeklyMileage
+                                )
+                            }
+                            .frame(width: 100)
+                            Text("km")
+                                .foregroundStyle(.secondary)
                         }
-                        .frame(width: 100)
-                        Text("km")
-                            .foregroundStyle(.secondary)
-                    }
-                    .listRowBackground(Color(white: 0.18))
-
-                    Toggle("Streak Uses Default Goal", isOn: streakDefaultOnlyBinding)
                         .listRowBackground(Color(white: 0.18))
+                    }
+
+                    if settingsManager.includeCycling {
+                        HStack {
+                            Text(settingsManager.includeRunning ? "Cycling" : "Default Weekly Goal")
+                            Spacer()
+                            NumberField(placeholder: "None", value: cyclingDefaultGoalBinding) {
+                                cyclingWeeklyGoalManager.assessCompletedWeeks(
+                                    weeklyMileage: healthKitManager.cyclingWeeklyMileage
+                                )
+                            }
+                            .frame(width: 100)
+                            Text("km")
+                                .foregroundStyle(.secondary)
+                        }
+                        .listRowBackground(Color(white: 0.18))
+                    }
+
+                    if settingsManager.includeRunning {
+                        Toggle("Streak Uses Default Goal", isOn: streakDefaultOnlyBinding)
+                            .listRowBackground(Color(white: 0.18))
+                    }
                 } header: {
-                    Text("Weekly Goal")
+                    Text("Default Weekly Goal")
                 } footer: {
                     Text("Optional. Applied to any week where you haven't set a specific goal. You'll still be reminded to set a goal for the current week. When Streak Uses Default Goal is on, your streak counts weeks that met the default goal, ignoring per-week goals.")
                 }

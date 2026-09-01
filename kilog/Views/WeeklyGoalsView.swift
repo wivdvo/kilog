@@ -13,6 +13,59 @@ private let weekKeyFormatter: DateFormatter = {
     return f
 }()
 
+// MARK: - Goals View (activity container)
+
+/// Wraps the weekly-goals list with the Run / Bike pill switcher, mirroring the
+/// Overview. The pill shares its state with the Overview via the same
+/// `selectedActivity` app-storage key, and selects which activity's goals and
+/// mileage the list works with.
+struct GoalsView: View {
+    var healthKitManager: HealthKitManager
+    var runGoalManager: WeeklyGoalManager
+    var cyclingGoalManager: WeeklyGoalManager
+    var settingsManager: SettingsManager
+    @AppStorage("selectedActivity") private var selectedActivity: ActivityMode = .run
+
+    private var showActivityPicker: Bool {
+        settingsManager.includeRunning && settingsManager.includeCycling
+    }
+
+    private var activity: ActivityMode {
+        if settingsManager.includeRunning && settingsManager.includeCycling {
+            return selectedActivity
+        }
+        return settingsManager.includeCycling && !settingsManager.includeRunning ? .bike : .run
+    }
+
+    private var goalManager: WeeklyGoalManager {
+        activity == .bike ? cyclingGoalManager : runGoalManager
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if showActivityPicker {
+                Picker("Activity", selection: $selectedActivity) {
+                    ForEach(ActivityMode.allCases, id: \.self) { mode in
+                        Text(mode.displayName).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.top, 8)
+            }
+
+            WeeklyGoalsView(
+                weeklyMileage: healthKitManager.weeklyMileage(for: activity),
+                goalManager: goalManager
+            )
+            // Re-mount when the activity changes so the list rebuilds its
+            // editing state and week rows against the new activity's data.
+            .id(activity)
+        }
+        .background(Color(white: 0.12))
+    }
+}
+
 // MARK: - Weekly Goals View
 
 struct WeeklyGoalsView: View {
