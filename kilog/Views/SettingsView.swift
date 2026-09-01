@@ -47,6 +47,18 @@ struct SettingsView: View {
         )
     }
 
+    private var cyclingStreakDefaultOnlyBinding: Binding<Bool> {
+        Binding(
+            get: { cyclingWeeklyGoalManager.streakUsesDefaultGoalOnly },
+            set: {
+                cyclingWeeklyGoalManager.streakUsesDefaultGoalOnly = $0
+                cyclingWeeklyGoalManager.assessCompletedWeeks(
+                    weeklyMileage: healthKitManager.cyclingWeeklyMileage
+                )
+            }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -85,8 +97,19 @@ struct SettingsView: View {
                     }
 
                     if settingsManager.includeRunning {
-                        Toggle("Streak Uses Default Goal", isOn: streakDefaultOnlyBinding)
-                            .listRowBackground(Color(white: 0.18))
+                        Toggle(
+                            settingsManager.includeCycling ? "Running Streak Uses Default" : "Streak Uses Default Goal",
+                            isOn: streakDefaultOnlyBinding
+                        )
+                        .listRowBackground(Color(white: 0.18))
+                    }
+
+                    if settingsManager.includeCycling {
+                        Toggle(
+                            settingsManager.includeRunning ? "Cycling Streak Uses Default" : "Streak Uses Default Goal",
+                            isOn: cyclingStreakDefaultOnlyBinding
+                        )
+                        .listRowBackground(Color(white: 0.18))
                     }
                 } header: {
                     Text("Default Weekly Goal")
