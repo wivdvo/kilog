@@ -11,6 +11,7 @@ struct DailyDistanceView: View {
     let dailyMileage: [DailyMileage]
     var dayTypeManager: DayTypeManager
     var settingsManager: SettingsManager
+    var activity: ActivityMode = .run
     let autoHikeDates: Set<Date>
 
     private let daysOfWeek = ["M", "T", "W", "T", "F", "S", "S"]
@@ -19,7 +20,7 @@ struct DailyDistanceView: View {
     /// The type to display for a day: an explicit user choice always wins,
     /// otherwise days that were mostly hiking are auto-classified as hikes.
     private func resolvedType(for date: Date) -> DayType {
-        if let manual = dayTypeManager.manualDayType(for: date) { return manual }
+        if let manual = dayTypeManager.manualDayType(for: date, activity: activity) { return manual }
         return autoHikeDates.contains(date) ? .hike : .normal
     }
 
@@ -51,7 +52,7 @@ struct DailyDistanceView: View {
                 .bold()
             
             if dailyMileage.isEmpty {
-                Text("No running data available")
+                Text("No data available")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 40)
@@ -85,6 +86,7 @@ struct DailyDistanceView: View {
                             weekData: grouped[weekOffset] ?? [],
                             weekOffset: weekOffset,
                             dayTypeManager: dayTypeManager,
+                            activity: activity,
                             autoHikeDates: autoHikeDates,
                             distanceScaling: scaling,
                             useUniformShapes: useUniform,
@@ -112,6 +114,7 @@ struct WeekRow: View {
     let weekData: [DailyMileage]
     let weekOffset: Int
     var dayTypeManager: DayTypeManager
+    var activity: ActivityMode = .run
     let autoHikeDates: Set<Date>
     let distanceScaling: (globalMin: Double, maxByType: [DayType: Double])
     let useUniformShapes: Bool
@@ -136,7 +139,7 @@ struct WeekRow: View {
     /// The type to display for a day: an explicit user choice always wins,
     /// otherwise days that were mostly hiking are auto-classified as hikes.
     private func resolvedType(for date: Date) -> DayType {
-        if let manual = dayTypeManager.manualDayType(for: date) { return manual }
+        if let manual = dayTypeManager.manualDayType(for: date, activity: activity) { return manual }
         return autoHikeDates.contains(date) ? .hike : .normal
     }
 
@@ -169,10 +172,11 @@ struct WeekRow: View {
                             dayType: type,
                             distanceRange: type == .race ? nil : distanceScaling.maxByType[type].map { (min: distanceScaling.globalMin, max: $0) },
                             useUniformShapes: useUniformShapes,
+                            activity: activity,
                             dayColor: color(for: type),
                             colorForType: color(for:),
                             onSetDayType: { newType in
-                                dayTypeManager.setDayType(for: dayData.date, type: newType)
+                                dayTypeManager.setDayType(for: dayData.date, type: newType, activity: activity)
                             }
                         )
                         .frame(maxWidth: .infinity)
@@ -196,13 +200,20 @@ struct DayCell: View {
     let dayType: DayType
     let distanceRange: (min: Double, max: Double)?
     let useUniformShapes: Bool
+    var activity: ActivityMode = .run
     let dayColor: Color
     let colorForType: (DayType) -> Color
     let onSetDayType: (DayType) -> Void
 
-    // Hikes are auto-detected only, so they're never offered in the menu.
+    // The assignable types for the long-press menu. Hikes are auto-detected
+    // only, so they're never offered. Trail is running-specific, so it's hidden
+    // in the cycling view.
     private var availableTypes: [DayType] {
-        DayType.allCases.filter { $0 != .hike }
+        DayType.allCases.filter { type in
+            if type == .hike { return false }
+            if type == .trail && activity == .bike { return false }
+            return true
+        }
     }
 
     private let shapeSize: CGFloat = 42

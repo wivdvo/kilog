@@ -26,19 +26,43 @@ struct HomeView: View {
     @State private var previousSelectedWeekId: UUID?
     @AppStorage("hasClosedGoalBanner") private var hasClosedGoalBanner = false
     @AppStorage("lastCheckedWeek") private var lastCheckedWeek = ""
-    
+    // Persisted so the app reopens on whichever activity was last shown.
+    @AppStorage("selectedActivity") private var selectedActivity: ActivityMode = .run
+
     // MARK: Computed Properties
-    
+
+    // The pill switcher is only shown when both activities are enabled.
+    private var showActivityPicker: Bool {
+        settingsManager.includeRunning && settingsManager.includeCycling
+    }
+
+    // Which activity's data to display. When only one activity is enabled the
+    // stored selection is ignored so we always show the available one.
+    private var activity: ActivityMode {
+        if settingsManager.includeRunning && settingsManager.includeCycling {
+            return selectedActivity
+        }
+        return settingsManager.includeCycling && !settingsManager.includeRunning ? .bike : .run
+    }
+
+    private var displayedWeeklyMileage: [WeeklyMileage] {
+        healthKitManager.weeklyMileage(for: activity)
+    }
+
+    private var displayedDailyMileage: [DailyMileage] {
+        healthKitManager.dailyMileage(for: activity)
+    }
+
     private var currentWeek: WeeklyMileage? {
         let today = Date()
-        return healthKitManager.weeklyMileage.first { week in
+        return displayedWeeklyMileage.first { week in
             week.weekStartDate <= today && today < week.weekEndDate
         }
     }
     
     private var selectedWeek: WeeklyMileage? {
         if let selectedDate = selectedDate {
-            return healthKitManager.weeklyMileage.min(by: {
+            return displayedWeeklyMileage.min(by: {
                 abs($0.weekStartDate.timeIntervalSince(selectedDate)) < abs($1.weekStartDate.timeIntervalSince(selectedDate))
             })
         }
@@ -88,12 +112,22 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    HStack(alignment: .firstTextBaseline) {
+                    HStack(alignment: .center) {
                         Text("kilog")
                             .font(.largeTitle)
                             .bold()
                         Spacer()
+                        if showActivityPicker {
+                            Picker("Activity", selection: $selectedActivity) {
+                                ForEach(ActivityMode.allCases, id: \.self) { mode in
+                                    Text(mode.displayName).tag(mode)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .fixedSize()
+                        }
                         if let race = raceManager.soonestUpcomingRace {
+                            if showActivityPicker { Spacer() }
                             Text(raceCountdownText(days: raceManager.daysUntil(race)))
                                 .font(.title2)
                                 .foregroundStyle(.secondary)
@@ -113,7 +147,7 @@ struct HomeView: View {
                         
                         // Weekly Mileage Chart
                         WeeklyDistanceChart(
-                            healthKitManager: healthKitManager,
+                            weeklyMileage: displayedWeeklyMileage,
                             weeklyGoalManager: weeklyGoalManager,
                             settingsManager: settingsManager,
                             selectedDate: $selectedDate,
@@ -122,10 +156,11 @@ struct HomeView: View {
                         
                         // Daily Distance View
                         DailyDistanceView(
-                            dailyMileage: healthKitManager.dailyMileage,
+                            dailyMileage: displayedDailyMileage,
                             dayTypeManager: dayTypeManager,
                             settingsManager: settingsManager,
-                            autoHikeDates: healthKitManager.autoHikeDates
+                            activity: activity,
+                            autoHikeDates: activity == .run ? healthKitManager.autoHikeDates : healthKitManager.autoIndoorCycleDates
                         )
                         .padding()
                         .background(Color(white: 0.18))
@@ -161,7 +196,7 @@ struct HomeView: View {
 // MARK: - Weekly Distance Chart
 
 private struct WeeklyDistanceChart: View {
-    var healthKitManager: HealthKitManager
+    let weeklyMileage: [WeeklyMileage]
     var weeklyGoalManager: WeeklyGoalManager
     var settingsManager: SettingsManager
     @Binding var selectedDate: Date?
@@ -173,14 +208,14 @@ private struct WeeklyDistanceChart: View {
                 .font(.title2)
                 .bold()
             
-            if healthKitManager.weeklyMileage.isEmpty {
-                Text("No running data available")
+            if weeklyMileage.isEmpty {
+                Text("No data available")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 40)
             } else {
                 Chart {
-                    ForEach(healthKitManager.weeklyMileage) { week in
+                    ForEach(weeklyMileage) { week in
                         // Goal markers (behind the line) — only for explicit
                         // per-week goals; the default goal is intentionally not
                         // drawn as a diamond.

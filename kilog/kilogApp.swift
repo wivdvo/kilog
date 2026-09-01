@@ -34,6 +34,19 @@ struct kilogApp: App {
                     weeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.weeklyMileage)
                 }
             }
+            .onChange(of: settingsManager.includeRunning) { _, newValue in
+                healthKitManager.includeRunning = newValue
+                Task {
+                    await healthKitManager.refreshData()
+                    weeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.weeklyMileage)
+                }
+            }
+            .onChange(of: settingsManager.includeCycling) { _, newValue in
+                healthKitManager.includeCycling = newValue
+                Task {
+                    await healthKitManager.refreshData()
+                }
+            }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
                     cloudSyncManager.synchronize()
@@ -49,6 +62,8 @@ struct kilogApp: App {
                 }
             }
             .task {
+                healthKitManager.includeRunning = settingsManager.includeRunning
+                healthKitManager.includeCycling = settingsManager.includeCycling
                 healthKitManager.includeHiking = settingsManager.includeHiking
                 cloudSyncManager.start(
                     dayTypeManager: dayTypeManager,

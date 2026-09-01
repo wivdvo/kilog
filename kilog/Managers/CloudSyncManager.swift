@@ -33,6 +33,8 @@ final class CloudSyncManager {
     private let racesKey = "races_v1"
     private let settingKeys = [
         "settings_useUniformShapes",
+        "settings_includeRunning",
+        "settings_includeCycling",
         "settings_includeHiking",
         "settings_hideGoalMarkersWhenMet"
     ]

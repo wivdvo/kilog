@@ -77,8 +77,20 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Running", isOn: $settingsManager.includeRunning)
+                        .listRowBackground(Color(white: 0.18))
+                    Toggle("Cycling", isOn: $settingsManager.includeCycling)
+                        .listRowBackground(Color(white: 0.18))
+                } header: {
+                    Text("Activities")
+                } footer: {
+                    Text("Choose which activities to track. When both are on, a Run / Bike switcher appears on the Overview.")
+                }
+
+                Section {
                     Toggle("Include Hiking", isOn: $settingsManager.includeHiking)
                         .listRowBackground(Color(white: 0.18))
+                        .disabled(!settingsManager.includeRunning)
                 } header: {
                     Text("Data Sources")
                 } footer: {

@@ -33,6 +33,12 @@ class SettingsManager {
     var useUniformShapes: Bool = false {
         didSet { saveToUserDefaults() }
     }
+    var includeRunning: Bool = true {
+        didSet { saveToUserDefaults() }
+    }
+    var includeCycling: Bool = true {
+        didSet { saveToUserDefaults() }
+    }
     var includeHiking: Bool = true {
         didSet { saveToUserDefaults() }
     }
@@ -41,6 +47,8 @@ class SettingsManager {
     }
 
     private let useUniformShapesKey = "settings_useUniformShapes"
+    private let includeRunningKey = "settings_includeRunning"
+    private let includeCyclingKey = "settings_includeCycling"
     private let includeHikingKey = "settings_includeHiking"
     private let hideGoalMarkersWhenMetKey = "settings_hideGoalMarkersWhenMet"
     @ObservationIgnored private var isLoading = false
@@ -77,10 +85,14 @@ class SettingsManager {
         let defaults = UserDefaults.standard
         let store = CloudSyncManager.store
         defaults.set(useUniformShapes, forKey: useUniformShapesKey)
+        defaults.set(includeRunning, forKey: includeRunningKey)
+        defaults.set(includeCycling, forKey: includeCyclingKey)
         defaults.set(includeHiking, forKey: includeHikingKey)
         defaults.set(hideGoalMarkersWhenMet, forKey: hideGoalMarkersWhenMetKey)
 
         store.set(useUniformShapes, forKey: useUniformShapesKey)
+        store.set(includeRunning, forKey: includeRunningKey)
+        store.set(includeCycling, forKey: includeCyclingKey)
         store.set(includeHiking, forKey: includeHikingKey)
         store.set(hideGoalMarkersWhenMet, forKey: hideGoalMarkersWhenMetKey)
     }
@@ -92,6 +104,12 @@ class SettingsManager {
 
         if defaults.object(forKey: useUniformShapesKey) != nil {
             useUniformShapes = defaults.bool(forKey: useUniformShapesKey)
+        }
+        if defaults.object(forKey: includeRunningKey) != nil {
+            includeRunning = defaults.bool(forKey: includeRunningKey)
+        }
+        if defaults.object(forKey: includeCyclingKey) != nil {
+            includeCycling = defaults.bool(forKey: includeCyclingKey)
         }
         if defaults.object(forKey: includeHikingKey) != nil {
             includeHiking = defaults.bool(forKey: includeHikingKey)

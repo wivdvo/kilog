@@ -6,6 +6,22 @@
 import Foundation
 import Observation
 
+// MARK: - Activity Mode
+
+/// The kind of activity the overview is currently showing. Running and cycling
+/// have independent data and day-type assignments.
+enum ActivityMode: String, CaseIterable {
+    case run
+    case bike
+
+    var displayName: String {
+        switch self {
+        case .run:  return "Run"
+        case .bike: return "Bike"
+        }
+    }
+}
+
 // MARK: - Day Type Enum
 
 enum DayType: String, CaseIterable {
@@ -44,8 +60,9 @@ class DayTypeManager {
     /// Records an explicit user choice for a day. Every choice is persisted,
     /// including `.normal` ("Run"), so a manual pick always overrides
     /// auto-detection (e.g. an auto-flagged hike) and sticks across refreshes.
-    func setDayType(for date: Date, type: DayType) {
-        let key = dateKey(for: date)
+    /// Choices are kept separately per activity.
+    func setDayType(for date: Date, type: DayType, activity: ActivityMode = .run) {
+        let key = dateKey(for: date, activity: activity)
         dayTypes[key] = type
         saveToUserDefaults()
     }
@@ -53,12 +70,12 @@ class DayTypeManager {
     /// The user's explicit choice for a day, or `nil` if they haven't picked
     /// one. Callers combine this with any auto-detected type to resolve what to
     /// display.
-    func manualDayType(for date: Date) -> DayType? {
-        dayTypes[dateKey(for: date)]
+    func manualDayType(for date: Date, activity: ActivityMode = .run) -> DayType? {
+        dayTypes[dateKey(for: date, activity: activity)]
     }
 
-    func getDayType(for date: Date) -> DayType {
-        let key = dateKey(for: date)
+    func getDayType(for date: Date, activity: ActivityMode = .run) -> DayType {
+        let key = dateKey(for: date, activity: activity)
         return dayTypes[key] ?? .normal
     }
     
@@ -70,8 +87,11 @@ class DayTypeManager {
         return formatter
     }()
 
-    private func dateKey(for date: Date) -> String {
-        Self.dateKeyFormatter.string(from: date)
+    private func dateKey(for date: Date, activity: ActivityMode) -> String {
+        let base = Self.dateKeyFormatter.string(from: date)
+        // Running keeps the original unprefixed key for backward compatibility;
+        // cycling gets its own namespace so the two never collide.
+        return activity == .bike ? "bike_" + base : base
     }
     
     /// Reload day types from local defaults (after an iCloud sync merge).
