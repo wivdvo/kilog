@@ -74,6 +74,7 @@ class SettingsManager {
         case .race:    return raceColor
         case .hike:    return hikeColor
         case .trail:   return hikeColor
+        case .walk:    return workoutColor
         }
     }
 

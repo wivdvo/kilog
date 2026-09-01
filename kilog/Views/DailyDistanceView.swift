@@ -12,16 +12,18 @@ struct DailyDistanceView: View {
     var dayTypeManager: DayTypeManager
     var settingsManager: SettingsManager
     var activity: ActivityMode = .run
-    let autoHikeDates: Set<Date>
+    // Auto-detected type per day (e.g. mostly-hiking → .hike, mostly-walking →
+    // .walk). A user's explicit choice always overrides these.
+    let autoTypes: [Date: DayType]
 
     private let daysOfWeek = ["M", "T", "W", "T", "F", "S", "S"]
     private let numberOfWeeks = 16
 
     /// The type to display for a day: an explicit user choice always wins,
-    /// otherwise days that were mostly hiking are auto-classified as hikes.
+    /// otherwise fall back to any auto-detected type for that day.
     private func resolvedType(for date: Date) -> DayType {
         if let manual = dayTypeManager.manualDayType(for: date, activity: activity) { return manual }
-        return autoHikeDates.contains(date) ? .hike : .normal
+        return autoTypes[date] ?? .normal
     }
 
     private var distanceScaling: (globalMin: Double, maxByType: [DayType: Double]) {
@@ -87,7 +89,7 @@ struct DailyDistanceView: View {
                             weekOffset: weekOffset,
                             dayTypeManager: dayTypeManager,
                             activity: activity,
-                            autoHikeDates: autoHikeDates,
+                            autoTypes: autoTypes,
                             distanceScaling: scaling,
                             useUniformShapes: useUniform,
                             primaryColor: normalColor,
@@ -115,7 +117,7 @@ struct WeekRow: View {
     let weekOffset: Int
     var dayTypeManager: DayTypeManager
     var activity: ActivityMode = .run
-    let autoHikeDates: Set<Date>
+    let autoTypes: [Date: DayType]
     let distanceScaling: (globalMin: Double, maxByType: [DayType: Double])
     let useUniformShapes: Bool
     let primaryColor: Color
@@ -140,7 +142,7 @@ struct WeekRow: View {
     /// otherwise days that were mostly hiking are auto-classified as hikes.
     private func resolvedType(for date: Date) -> DayType {
         if let manual = dayTypeManager.manualDayType(for: date, activity: activity) { return manual }
-        return autoHikeDates.contains(date) ? .hike : .normal
+        return autoTypes[date] ?? .normal
     }
 
     private func color(for dayType: DayType) -> Color {
@@ -150,6 +152,7 @@ struct WeekRow: View {
         case .race:    return raceColor
         case .hike:    return hikeColor
         case .trail:   return hikeColor
+        case .walk:    return workoutColor
         }
     }
     
@@ -205,12 +208,12 @@ struct DayCell: View {
     let colorForType: (DayType) -> Color
     let onSetDayType: (DayType) -> Void
 
-    // The assignable types for the long-press menu. Hikes are auto-detected
-    // only, so they're never offered. Trail is running-specific, so it's hidden
-    // in the cycling view.
+    // The assignable types for the long-press menu. Hikes and walks are
+    // auto-detected only, so they're never offered. Trail is running-specific,
+    // so it's hidden in the cycling view.
     private var availableTypes: [DayType] {
         DayType.allCases.filter { type in
-            if type == .hike { return false }
+            if type == .hike || type == .walk { return false }
             if type == .trail && activity == .bike { return false }
             return true
         }
@@ -259,7 +262,7 @@ struct DayCell: View {
                                 .frame(width: shapeSize, height: shapeSize)
                         } else {
                             switch dayType {
-                            case .normal, .trail:
+                            case .normal, .trail, .walk:
                                 RoundedRectangle(cornerRadius: 8)
                                     .fill(shapeColor)
                                     .frame(width: shapeSize, height: shapeSize)
@@ -315,6 +318,7 @@ struct DayCell: View {
         case .race:    return "hexagon.fill"
         case .hike:    return "circle.fill"
         case .trail:   return "square.fill"
+        case .walk:    return "square.fill"
         }
     }
 }

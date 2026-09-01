@@ -30,6 +30,7 @@ enum DayType: String, CaseIterable {
     case workout
     case race
     case hike
+    case walk
 
     var displayName: String {
         switch self {
@@ -38,6 +39,7 @@ enum DayType: String, CaseIterable {
         case .workout: return "Workout"
         case .race: return "Race"
         case .hike: return "Hike"
+        case .walk: return "Walk"
         }
     }
 }

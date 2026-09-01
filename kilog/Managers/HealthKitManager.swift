@@ -24,6 +24,8 @@ class HealthKitManager {
     // day's distance. Used to auto-classify those days as hikes unless the user
     // has set an explicit type.
     var autoHikeDates: Set<Date> = []
+    // Days that were mostly walking, auto-classified as walks (purple squircle).
+    var autoWalkDates: Set<Date> = []
     // Cycling equivalent: days that were mostly indoor cycling, auto-classified
     // with the same orange circle used for hikes on the running page.
     var autoIndoorCycleDates: Set<Date> = []
@@ -116,24 +118,31 @@ class HealthKitManager {
             if Task.isCancelled { return }
 
             // Sum distances into per-day buckets keyed by the workout's start day,
-            // tracking hiking distance separately so we can flag days that were
-            // mostly hiking.
+            // tracking hiking and walking distance separately so we can flag days
+            // that were mostly one or the other.
             var metersByDay: [Date: Double] = [:]
             var hikingMetersByDay: [Date: Double] = [:]
+            var walkingMetersByDay: [Date: Double] = [:]
             for workout in workouts {
                 let day = calendar.startOfDay(for: workout.startDate)
                 let meters = workout.totalDistance?.doubleValue(for: .meter()) ?? 0
                 metersByDay[day, default: 0] += meters
                 if workout.workoutActivityType == .hiking {
                     hikingMetersByDay[day, default: 0] += meters
+                } else if workout.workoutActivityType == .walking {
+                    walkingMetersByDay[day, default: 0] += meters
                 }
             }
 
-            // A day counts as an auto-hike when hiking is more than half its distance.
+            // A day counts as an auto-hike (or auto-walk) when that activity is
+            // more than half the day's distance.
             var hikeDates: Set<Date> = []
+            var walkDates: Set<Date> = []
             for (day, total) in metersByDay where total > 0 {
                 if (hikingMetersByDay[day] ?? 0) > total / 2 {
                     hikeDates.insert(day)
+                } else if (walkingMetersByDay[day] ?? 0) > total / 2 {
+                    walkDates.insert(day)
                 }
             }
 
@@ -146,10 +155,12 @@ class HealthKitManager {
             weeklyMileage = weeks
             dailyMileage = days
             autoHikeDates = hikeDates
+            autoWalkDates = walkDates
         } else {
             weeklyMileage = []
             dailyMileage = []
             autoHikeDates = []
+            autoWalkDates = []
         }
 
         // MARK: Cycling

@@ -60,6 +60,21 @@ struct HomeView: View {
         healthKitManager.dailyMileage(for: activity)
     }
 
+    // Auto-detected day types for the current activity. Running flags mostly-
+    // hiking and mostly-walking days; cycling flags mostly-indoor days with the
+    // same orange circle used for hikes.
+    private var autoTypes: [Date: DayType] {
+        var map: [Date: DayType] = [:]
+        switch activity {
+        case .run:
+            for date in healthKitManager.autoHikeDates { map[date] = .hike }
+            for date in healthKitManager.autoWalkDates { map[date] = .walk }
+        case .bike:
+            for date in healthKitManager.autoIndoorCycleDates { map[date] = .hike }
+        }
+        return map
+    }
+
     private var currentWeek: WeeklyMileage? {
         let today = Date()
         return displayedWeeklyMileage.first { week in
@@ -167,7 +182,7 @@ struct HomeView: View {
                             dayTypeManager: dayTypeManager,
                             settingsManager: settingsManager,
                             activity: activity,
-                            autoHikeDates: activity == .run ? healthKitManager.autoHikeDates : healthKitManager.autoIndoorCycleDates
+                            autoTypes: autoTypes
                         )
                         .padding()
                         .background(Color(white: 0.18))
