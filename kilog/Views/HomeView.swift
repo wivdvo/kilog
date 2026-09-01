@@ -156,13 +156,16 @@ struct HomeView: View {
                         }
                     }
 
-                    if healthKitManager.isLoading && !healthKitManager.hasLoadedOnce {
-                        // Cold-start loading: show a spinner for the whole first
-                        // fetch (the charts are all-zero until it finishes). Later
-                        // background refreshes keep existing data on screen.
+                    if !healthKitManager.isAuthorized {
+                        HealthAccessPrompt(healthKitManager: healthKitManager)
+                    } else if !healthKitManager.hasLoadedOnce {
+                        // Authorized but the first fetch hasn't finished yet: show
+                        // a spinner until data is populated, so the charts never
+                        // flash all-zero. Later background refreshes keep the
+                        // existing data on screen instead of showing this again.
                         ProgressView("Loading…")
                             .frame(maxWidth: .infinity, minHeight: 300)
-                    } else if healthKitManager.isAuthorized {
+                    } else {
                         // Goal Setting Banner
                         if shouldShowGoalBanner {
                             GoalBannerView(
@@ -193,9 +196,6 @@ struct HomeView: View {
                         .padding()
                         .background(Color(white: 0.18))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                    } else {
-                        HealthAccessPrompt(healthKitManager: healthKitManager)
                     }
                 }
                 .padding()
