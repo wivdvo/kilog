@@ -365,18 +365,6 @@ private struct WeekSelectionInfo: View {
                             .font(.body)
                             .foregroundStyle(.secondary)
 
-                        // Week-over-week change: arrow up-right when distance rose
-                        // versus last week, down-right when it fell, with the
-                        // percentage behind it.
-                        if let change = weekOverWeekChange {
-                            Image(systemName: change >= 0 ? "arrow.up.right" : "arrow.down.right")
-                                .font(.body)
-                                .foregroundStyle(.secondary)
-                            Text(String(format: "%.0f%%", abs(change)))
-                                .font(.body)
-                                .foregroundStyle(.secondary)
-                        }
-
                         Spacer()
                         if !goalAchieved {
                             let missingDistance = goal - week.distanceInKm
