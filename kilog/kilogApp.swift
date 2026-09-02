@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import HealthKit
 
 @main
 struct kilogApp: App {
@@ -18,6 +19,31 @@ struct kilogApp: App {
     @State private var cloudSyncManager = CloudSyncManager()
     @Environment(\.scenePhase) private var scenePhase
 
+    // Full-screen boot splash shown on cold launch until the first HealthKit
+    // load finishes (or a hard timeout), with a minimum on-screen time so it's
+    // actually perceptible rather than a sub-100ms flash.
+    @State private var isBooting = true
+
+    /// Keeps the splash up until data is ready, then fades it out. Never hangs:
+    /// bails after 5s, and skips the wait entirely if HealthKit is unavailable.
+    private func runBootSplash() async {
+        let start = Date()
+        if HKHealthStore.isHealthDataAvailable() {
+            let deadline = start.addingTimeInterval(5)
+            while !healthKitManager.hasLoadedOnce && Date() < deadline {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+        let minimum = 0.8
+        let elapsed = Date().timeIntervalSince(start)
+        if elapsed < minimum {
+            try? await Task.sleep(for: .seconds(minimum - elapsed))
+        }
+        withAnimation(.easeOut(duration: 0.35)) {
+            isBooting = false
+        }
+    }
+
     // Re-assess completed weeks for both activities against their own mileage.
     private func assessGoals() {
         weeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.weeklyMileage)
@@ -26,14 +52,23 @@ struct kilogApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainTabView(
-                healthKitManager: healthKitManager,
-                dayTypeManager: dayTypeManager,
-                weeklyGoalManager: weeklyGoalManager,
-                cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
-                settingsManager: settingsManager,
-                raceManager: raceManager
-            )
+            ZStack {
+                MainTabView(
+                    healthKitManager: healthKitManager,
+                    dayTypeManager: dayTypeManager,
+                    weeklyGoalManager: weeklyGoalManager,
+                    cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
+                    settingsManager: settingsManager,
+                    raceManager: raceManager
+                )
+
+                if isBooting {
+                    BootLoadingView()
+                        .transition(.opacity)
+                        .zIndex(1)
+                }
+            }
+            .task { await runBootSplash() }
             .preferredColorScheme(.dark)
             .onChange(of: settingsManager.includeHiking) { _, newValue in
                 healthKitManager.includeHiking = newValue
@@ -89,6 +124,27 @@ struct kilogApp: App {
                     raceManager: raceManager,
                     settingsManager: settingsManager
                 )
+            }
+        }
+    }
+}
+
+// MARK: - Boot Loading Screen
+
+/// Full-screen launch splash: the squircle logo over the app's dark background
+/// with a spinner. Shown by `kilogApp` while the first data load runs.
+private struct BootLoadingView: View {
+    var body: some View {
+        ZStack {
+            Color(white: 0.12).ignoresSafeArea()
+            VStack(spacing: 24) {
+                Image("LaunchLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 96, height: 96)
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(.white)
             }
         }
     }
