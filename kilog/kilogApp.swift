@@ -131,21 +131,15 @@ struct kilogApp: App {
 
 // MARK: - Boot Loading Screen
 
-/// Full-screen launch splash: the squircle logo over the app's dark background
-/// with a spinner. Shown by `kilogApp` while the first data load runs.
+/// Full-screen launch splash: a centered spinner over the app's dark
+/// background. Shown by `kilogApp` while the first data load runs.
 private struct BootLoadingView: View {
     var body: some View {
         ZStack {
             Color(white: 0.12).ignoresSafeArea()
-            VStack(spacing: 24) {
-                Image("LaunchLogo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 96, height: 96)
-                ProgressView()
-                    .controlSize(.large)
-                    .tint(.white)
-            }
+            ProgressView()
+                .controlSize(.large)
+                .tint(.white)
         }
     }
 }
