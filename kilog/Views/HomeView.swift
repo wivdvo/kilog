@@ -156,16 +156,7 @@ struct HomeView: View {
                         }
                     }
 
-                    if !healthKitManager.isAuthorized {
-                        HealthAccessPrompt(healthKitManager: healthKitManager)
-                    } else if !healthKitManager.hasLoadedOnce {
-                        // Authorized but the first fetch hasn't finished yet: show
-                        // a spinner until data is populated, so the charts never
-                        // flash all-zero. Later background refreshes keep the
-                        // existing data on screen instead of showing this again.
-                        ProgressView("Loading…")
-                            .frame(maxWidth: .infinity, minHeight: 300)
-                    } else {
+                    if healthKitManager.isAuthorized {
                         // Goal Setting Banner
                         if shouldShowGoalBanner {
                             GoalBannerView(
@@ -196,6 +187,8 @@ struct HomeView: View {
                         .padding()
                         .background(Color(white: 0.18))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
+                    } else {
+                        HealthAccessPrompt(healthKitManager: healthKitManager)
                     }
                 }
                 .padding()
@@ -230,6 +223,15 @@ private struct WeeklyDistanceChart: View {
     var settingsManager: SettingsManager
     @Binding var selectedDate: Date?
     let selectedWeek: WeeklyMileage?
+
+    /// Distance of the week immediately before `week` in the chronological
+    /// series, used to show week-over-week change. `nil` for the earliest week.
+    private func previousWeekDistance(before week: WeeklyMileage) -> Double? {
+        guard let idx = weeklyMileage.firstIndex(where: { $0.id == week.id }), idx > 0 else {
+            return nil
+        }
+        return weeklyMileage[idx - 1].distanceInKm
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -310,6 +312,7 @@ private struct WeeklyDistanceChart: View {
                 if let selectedWeek = selectedWeek {
                     WeekSelectionInfo(
                         week: selectedWeek,
+                        previousWeekDistance: previousWeekDistance(before: selectedWeek),
                         weeklyGoalManager: weeklyGoalManager
                     )
                 }
@@ -325,6 +328,7 @@ private struct WeeklyDistanceChart: View {
 
 private struct WeekSelectionInfo: View {
     let week: WeeklyMileage
+    let previousWeekDistance: Double?
     var weeklyGoalManager: WeeklyGoalManager
 
     private var weekGoal: Double? {
@@ -336,6 +340,13 @@ private struct WeekSelectionInfo: View {
         return week.distanceInKm >= goal
     }
 
+    /// Percent change in distance versus the previous week. `nil` when there's
+    /// no prior week or it had zero distance (can't form a percentage).
+    private var weekOverWeekChange: Double? {
+        guard let prev = previousWeekDistance, prev > 0 else { return nil }
+        return (week.distanceInKm - prev) / prev * 100
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(week.weekRangeLabel)
@@ -344,26 +355,33 @@ private struct WeekSelectionInfo: View {
 
             HStack(spacing: 8) {
                 Text(String(format: "%.1f km", week.distanceInKm))
-                    .font(.title3)
+                    .font(.body)
                     .fontWeight(.semibold)
                     .foregroundStyle(.primary)
 
                 if let goal = weekGoal {
                     HStack(spacing: 4) {
                         Text("/ \(String(format: "%.1f", goal)) km")
-                            .font(.title3)
+                            .font(.body)
                             .foregroundStyle(.secondary)
-                        
-                        if goalAchieved {
-                            Image(systemName: "checkmark.circle")
-                                .foregroundStyle(.gray)
-                                .font(.title3)
+
+                        // Week-over-week change: arrow up-right when distance rose
+                        // versus last week, down-right when it fell, with the
+                        // percentage behind it.
+                        if let change = weekOverWeekChange {
+                            Image(systemName: change >= 0 ? "arrow.up.right" : "arrow.down.right")
+                                .font(.body)
+                                .foregroundStyle(.secondary)
+                            Text(String(format: "%.0f%%", abs(change)))
+                                .font(.body)
+                                .foregroundStyle(.secondary)
                         }
+
                         Spacer()
                         if !goalAchieved {
                             let missingDistance = goal - week.distanceInKm
                             Text("-" + String(format: "%.1f", missingDistance) + " km")
-                                .font(.title3)
+                                .font(.body)
                                 .foregroundStyle(.secondary)
                         }
                     }
