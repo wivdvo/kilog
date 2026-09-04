@@ -24,7 +24,6 @@ struct HomeView: View {
     var raceManager: RaceManager
     @Binding var selectedTab: Int
     @State private var selectedDate: Date?
-    @State private var previousSelectedWeekId: UUID?
     @AppStorage("hasClosedGoalBanner") private var hasClosedGoalBanner = false
     @AppStorage("lastCheckedWeek") private var lastCheckedWeek = ""
     // Persisted so the app reopens on whichever activity was last shown.
@@ -224,15 +223,6 @@ private struct WeeklyDistanceChart: View {
     @Binding var selectedDate: Date?
     let selectedWeek: WeeklyMileage?
 
-    /// Distance of the week immediately before `week` in the chronological
-    /// series, used to show week-over-week change. `nil` for the earliest week.
-    private func previousWeekDistance(before week: WeeklyMileage) -> Double? {
-        guard let idx = weeklyMileage.firstIndex(where: { $0.id == week.id }), idx > 0 else {
-            return nil
-        }
-        return weeklyMileage[idx - 1].distanceInKm
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Weekly Distance")
@@ -312,7 +302,6 @@ private struct WeeklyDistanceChart: View {
                 if let selectedWeek = selectedWeek {
                     WeekSelectionInfo(
                         week: selectedWeek,
-                        previousWeekDistance: previousWeekDistance(before: selectedWeek),
                         weeklyGoalManager: weeklyGoalManager
                     )
                 }
@@ -328,7 +317,6 @@ private struct WeeklyDistanceChart: View {
 
 private struct WeekSelectionInfo: View {
     let week: WeeklyMileage
-    let previousWeekDistance: Double?
     var weeklyGoalManager: WeeklyGoalManager
 
     private var weekGoal: Double? {
@@ -338,13 +326,6 @@ private struct WeekSelectionInfo: View {
     private var goalAchieved: Bool {
         guard let goal = weekGoal else { return false }
         return week.distanceInKm >= goal
-    }
-
-    /// Percent change in distance versus the previous week. `nil` when there's
-    /// no prior week or it had zero distance (can't form a percentage).
-    private var weekOverWeekChange: Double? {
-        guard let prev = previousWeekDistance, prev > 0 else { return nil }
-        return (week.distanceInKm - prev) / prev * 100
     }
 
     var body: some View {

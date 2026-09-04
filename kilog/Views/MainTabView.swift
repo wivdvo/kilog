@@ -48,10 +48,8 @@ struct MainTabView: View {
             Tab("Settings", systemImage: "gearshape", value: 3) {
                 SettingsView(
                     settingsManager: settingsManager,
-                    dayTypeManager: dayTypeManager,
                     weeklyGoalManager: weeklyGoalManager,
                     cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
-                    raceManager: raceManager,
                     healthKitManager: healthKitManager
                 )
             }

@@ -86,10 +86,6 @@ struct WeeklyGoalsView: View {
     
     // MARK: Helpers
     
-    private func weekKey(for date: Date) -> String {
-        weekKeyFormatter.string(from: date)
-    }
-    
     private func isWeekEditable(_ week: WeeklyMileage) -> Bool {
         guard let currentWeekStart = calendar.dateInterval(of: .weekOfYear, for: Date())?.start else {
             return false
@@ -238,12 +234,6 @@ struct WeekGoalRow: View {
     var isEditable: Bool = true
     
     // MARK: Computed Properties
-    
-    private var calendar: Calendar {
-        var cal = Calendar.current
-        cal.firstWeekday = 2 // Monday
-        return cal
-    }
     
     private var weekKey: String {
         weekKeyFormatter.string(from: week.weekStartDate)

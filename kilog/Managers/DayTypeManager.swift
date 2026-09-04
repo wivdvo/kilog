@@ -48,7 +48,7 @@ enum DayType: String, CaseIterable {
 
 @MainActor
 @Observable
-class DayTypeManager {
+final class DayTypeManager {
     private(set) var dayTypes: [String: DayType] = [:]
     
     private let userDefaultsKey = "dayTypes"
@@ -65,6 +65,7 @@ class DayTypeManager {
     /// Choices are kept separately per activity.
     func setDayType(for date: Date, type: DayType, activity: ActivityMode = .run) {
         let key = dateKey(for: date, activity: activity)
+        guard dayTypes[key] != type else { return }
         dayTypes[key] = type
         saveToUserDefaults()
     }

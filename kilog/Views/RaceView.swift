@@ -48,8 +48,8 @@ struct RaceView: View {
                     .listRowBackground(Color(white: 0.18))
                 }
 
-                let upcoming = raceManager.upcomingRaces.sorted { $0.date < $1.date }
-                let past = raceManager.pastRaces.sorted { $0.date > $1.date }
+                let upcoming = raceManager.upcomingRaces
+                let past = raceManager.pastRaces.reversed()
 
                 if !upcoming.isEmpty {
                     Section("Upcoming") {
