@@ -23,7 +23,6 @@ struct HomeView: View {
     var settingsManager: SettingsManager
     var raceManager: RaceManager
     @Binding var selectedTab: Int
-    @State private var selectedDate: Date?
     @AppStorage("hasClosedGoalBanner") private var hasClosedGoalBanner = false
     @AppStorage("lastCheckedWeek") private var lastCheckedWeek = ""
     // Persisted so the app reopens on whichever activity was last shown.
@@ -79,15 +78,6 @@ struct HomeView: View {
         return displayedWeeklyMileage.first { week in
             week.weekStartDate <= today && today < week.weekEndDate
         }
-    }
-    
-    private var selectedWeek: WeeklyMileage? {
-        if let selectedDate = selectedDate {
-            return displayedWeeklyMileage.min(by: {
-                abs($0.weekStartDate.timeIntervalSince(selectedDate)) < abs($1.weekStartDate.timeIntervalSince(selectedDate))
-            })
-        }
-        return currentWeek
     }
     
     private var currentWeekKey: String {
@@ -170,9 +160,7 @@ struct HomeView: View {
                         WeeklyDistanceChart(
                             weeklyMileage: displayedWeeklyMileage,
                             weeklyGoalManager: goalManager,
-                            settingsManager: settingsManager,
-                            selectedDate: $selectedDate,
-                            selectedWeek: selectedWeek
+                            settingsManager: settingsManager
                         )
 
                         // Daily Distance View
@@ -197,9 +185,10 @@ struct HomeView: View {
             .toolbarTitleDisplayMode(.inline)
             .task {
                 if HKHealthStore.isHealthDataAvailable() {
-                    await healthKitManager.requestAuthorization()
-                    weeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.weeklyMileage)
-                    cyclingWeeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.cyclingWeeklyMileage)
+                    if await healthKitManager.requestAuthorization() {
+                        weeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.weeklyMileage)
+                        cyclingWeeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.cyclingWeeklyMileage)
+                    }
                 }
             }
             // Re-show the banner when a new week begins (a week the user hasn't
@@ -220,8 +209,17 @@ private struct WeeklyDistanceChart: View {
     let weeklyMileage: [WeeklyMileage]
     var weeklyGoalManager: WeeklyGoalManager
     var settingsManager: SettingsManager
-    @Binding var selectedDate: Date?
-    let selectedWeek: WeeklyMileage?
+    @State private var selectedDate: Date?
+
+    private var selectedWeek: WeeklyMileage? {
+        if let selectedDate = selectedDate {
+            return weeklyMileage.min(by: {
+                abs($0.weekStartDate.timeIntervalSince(selectedDate)) < abs($1.weekStartDate.timeIntervalSince(selectedDate))
+            })
+        }
+        let today = Date()
+        return weeklyMileage.first { $0.weekStartDate <= today && today < $0.weekEndDate }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

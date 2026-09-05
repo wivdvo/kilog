@@ -31,14 +31,17 @@ struct kilogApp: App {
         if HKHealthStore.isHealthDataAvailable() {
             let deadline = start.addingTimeInterval(5)
             while !healthKitManager.hasLoadedOnce && Date() < deadline {
-                try? await Task.sleep(for: .milliseconds(50))
+                do { try await Task.sleep(for: .milliseconds(50)) }
+                catch { return }
             }
         }
         let minimum = 0.8
         let elapsed = Date().timeIntervalSince(start)
         if elapsed < minimum {
-            try? await Task.sleep(for: .seconds(minimum - elapsed))
+            do { try await Task.sleep(for: .seconds(minimum - elapsed)) }
+            catch { return }
         }
+        guard !Task.isCancelled else { return }
         withAnimation(.easeOut(duration: 0.35)) {
             isBooting = false
         }
@@ -73,29 +76,33 @@ struct kilogApp: App {
             .onChange(of: settingsManager.includeHiking) { _, newValue in
                 healthKitManager.includeHiking = newValue
                 Task {
-                    await healthKitManager.refreshData()
-                    assessGoals()
+                    if await healthKitManager.refreshData() {
+                        assessGoals()
+                    }
                 }
             }
             .onChange(of: settingsManager.includeWalking) { _, newValue in
                 healthKitManager.includeWalking = newValue
                 Task {
-                    await healthKitManager.refreshData()
-                    assessGoals()
+                    if await healthKitManager.refreshData() {
+                        assessGoals()
+                    }
                 }
             }
             .onChange(of: settingsManager.includeRunning) { _, newValue in
                 healthKitManager.includeRunning = newValue
                 Task {
-                    await healthKitManager.refreshData()
-                    assessGoals()
+                    if await healthKitManager.refreshData() {
+                        assessGoals()
+                    }
                 }
             }
             .onChange(of: settingsManager.includeCycling) { _, newValue in
                 healthKitManager.includeCycling = newValue
                 Task {
-                    await healthKitManager.refreshData()
-                    assessGoals()
+                    if await healthKitManager.refreshData() {
+                        assessGoals()
+                    }
                 }
             }
             .onChange(of: scenePhase) { _, newPhase in
@@ -103,8 +110,9 @@ struct kilogApp: App {
                     cloudSyncManager.synchronize()
                     if healthKitManager.isAuthorized {
                         Task {
-                            await healthKitManager.refreshData()
-                            assessGoals()
+                            if await healthKitManager.refreshData() {
+                                assessGoals()
+                            }
                         }
                     }
                 }

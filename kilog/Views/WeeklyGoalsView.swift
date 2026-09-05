@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import Observation
 
 // Cached formatter shared by the goal views — avoids allocating a new
 // DateFormatter for every row on every render.
@@ -73,8 +74,7 @@ struct WeeklyGoalsView: View {
     var goalManager: WeeklyGoalManager
     var showDoneButton: Bool = false
     
-    @State private var editingGoals: [String: String] = [:]
-    @State private var allWeeksForGoalSetting: [WeeklyMileage] = []
+    @State private var allWeeksForGoalSetting: [GoalWeek] = []
     @FocusState private var focusedField: String?
     @Environment(\.dismiss) private var dismiss
     
@@ -94,23 +94,18 @@ struct WeeklyGoalsView: View {
     }
 
     private func saveAllPendingEdits() {
-        // Index weeks by key once rather than re-scanning (and re-allocating a
-        // formatter) for every pending edit.
-        let weeksByKey = Dictionary(
-            allWeeksForGoalSetting.map { (weekKeyFormatter.string(from: $0.weekStartDate), $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        for (weekKey, text) in editingGoals {
-            guard let week = weeksByKey[weekKey] else { continue }
+        for entry in allWeeksForGoalSetting {
+            guard let text = entry.draft.text else { continue }
             if text.isEmpty {
-                goalManager.setGoal(for: week.weekStartDate, goal: nil)
+                goalManager.setGoal(for: entry.week.weekStartDate, goal: nil)
             } else if let goalValue = Double(text), goalValue > 0 {
-                goalManager.setGoal(for: week.weekStartDate, goal: goalValue)
+                goalManager.setGoal(for: entry.week.weekStartDate, goal: goalValue)
             }
+            entry.draft.text = nil
         }
-        editingGoals.removeAll()
     }
     
+
     private func setupWeeks() {
         var weeks = weeklyMileage
 
@@ -134,7 +129,12 @@ struct WeeklyGoalsView: View {
             }
         }
 
-        allWeeksForGoalSetting = weeks
+        // Retain drafts outside the lazy list so scrolling doesn't discard edits.
+        let drafts = Dictionary(allWeeksForGoalSetting.map { ($0.id, $0.draft) },
+                                uniquingKeysWith: { first, _ in first })
+        allWeeksForGoalSetting = weeks.map {
+            GoalWeek(week: $0, draft: drafts[$0.id] ?? GoalDraft())
+        }
     }
     
     // MARK: Body
@@ -142,29 +142,7 @@ struct WeeklyGoalsView: View {
     var body: some View {
         List {
             Section {
-                HStack(spacing: 16) {
-                    VStack(spacing: 4) {
-                        Text("\(goalManager.currentStreak)")
-                            .font(.system(size: 34, weight: .bold, design: .rounded))
-                            .foregroundStyle(.orange)
-                        Text("Current")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    
-                    VStack(spacing: 4) {
-                        Text("\(goalManager.longestStreak)")
-                            .font(.system(size: 34, weight: .bold, design: .rounded))
-                            .foregroundStyle(.orange.opacity(0.7))
-                        Text("Longest")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .padding(.vertical, 8)
-                .listRowBackground(Color(white: 0.18))
+                GoalStreakSummary(goalManager: goalManager)
             } header: {
                 Text("Goal Streak (weeks)")
             }
@@ -177,11 +155,12 @@ struct WeeklyGoalsView: View {
             }
             
             Section {
-                ForEach(allWeeksForGoalSetting.reversed()) { week in
+                ForEach(allWeeksForGoalSetting.reversed()) { entry in
+                    let week = entry.week
                     WeekGoalRow(
                         week: week,
                         goalManager: goalManager,
-                        editingGoals: $editingGoals,
+                        draft: entry.draft,
                         focusedField: $focusedField,
                         isFutureWeek: week.weekStartDate > Date(),
                         isEditable: isWeekEditable(week)
@@ -223,12 +202,55 @@ struct WeeklyGoalsView: View {
     }
 }
 
+// Streaks observe the goal model independently of the list's editing state.
+private struct GoalStreakSummary: View {
+    var goalManager: WeeklyGoalManager
+
+    var body: some View {
+        HStack(spacing: 16) {
+            VStack(spacing: 4) {
+                Text("\(goalManager.currentStreak)")
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundStyle(.orange)
+                Text("Current")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+
+            VStack(spacing: 4) {
+                Text("\(goalManager.longestStreak)")
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundStyle(.orange.opacity(0.7))
+                Text("Longest")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.vertical, 8)
+        .listRowBackground(Color(white: 0.18))
+    }
+}
+
+private struct GoalWeek: Identifiable {
+    var id: Date { week.id }
+    let week: WeeklyMileage
+    let draft: GoalDraft
+}
+
+@MainActor
+@Observable
+final class GoalDraft {
+    var text: String?
+}
+
 // MARK: - Week Goal Row
 
 struct WeekGoalRow: View {
     let week: WeeklyMileage
     var goalManager: WeeklyGoalManager
-    @Binding var editingGoals: [String: String]
+    var draft: GoalDraft
     var focusedField: FocusState<String?>.Binding
     var isFutureWeek: Bool = false
     var isEditable: Bool = true
@@ -253,7 +275,7 @@ struct WeekGoalRow: View {
     private var goalText: Binding<String> {
         Binding(
             get: {
-                if let editing = editingGoals[weekKey] {
+                if let editing = draft.text {
                     return editing
                 }
                 if let goal = currentGoal {
@@ -262,7 +284,7 @@ struct WeekGoalRow: View {
                 return ""
             },
             set: { newValue in
-                editingGoals[weekKey] = newValue
+                draft.text = newValue
             }
         )
     }
@@ -334,7 +356,7 @@ struct WeekGoalRow: View {
     // MARK: Persistence
     
     private func saveGoal() {
-        guard let text = editingGoals[weekKey] else { return }
+        guard let text = draft.text else { return }
         
         if text.isEmpty {
             goalManager.setGoal(for: week.weekStartDate, goal: nil)
@@ -342,6 +364,6 @@ struct WeekGoalRow: View {
             goalManager.setGoal(for: week.weekStartDate, goal: goalValue)
         }
         
-        editingGoals.removeValue(forKey: weekKey)
+        draft.text = nil
     }
 }

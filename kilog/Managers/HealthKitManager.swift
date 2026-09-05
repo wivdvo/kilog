@@ -53,16 +53,26 @@ final class HealthKitManager {
 
     // Tracks the in-flight fetch so overlapping refreshes (scene activation,
     // toggling hiking, etc.) coalesce and stale results can't clobber newer ones.
-    @ObservationIgnored private var fetchTask: Task<Void, Never>?
+    @ObservationIgnored private let refreshCoordinator = RefreshCoordinator<FetchConfiguration>()
+
+    private struct FetchConfiguration: Equatable {
+        let includeRunning: Bool
+        let includeCycling: Bool
+        let includeHiking: Bool
+        let includeWalking: Bool
+        let calendar: Calendar
+        let day: Date
+    }
 
     // Number of weeks of history to display.
     private static let numberOfWeeks = 16
 
     // MARK: Authorization
 
-    func requestAuthorization() async {
+    @discardableResult
+    func requestAuthorization() async -> Bool {
         guard HKHealthStore.isHealthDataAvailable() else {
-            return
+            return false
         }
 
         let distanceType = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning)!
@@ -72,44 +82,47 @@ final class HealthKitManager {
         do {
             try await healthStore.requestAuthorization(toShare: [], read: [distanceType, cyclingDistanceType, workoutType])
             isAuthorized = true
-            await fetchMileage()
+            return await fetchMileage()
         } catch {
             authorizationError = error
+            return false
         }
     }
 
     // MARK: Data Fetching
 
-    func refreshData() async {
+    @discardableResult
+    func refreshData() async -> Bool {
         await fetchMileage()
     }
 
-    /// Fetches all running (and optionally hiking) workouts for the trailing
-    /// 16-week window in a single query, then buckets them into daily and
-    /// weekly totals locally. This replaces the previous approach of issuing
-    /// one query per day (~128 queries per refresh).
-    ///
-    /// Cancels any in-flight fetch first so that overlapping refreshes complete
-    /// in order and an older, slower query can't overwrite fresher data.
-    func fetchMileage() async {
-        fetchTask?.cancel()
-        isLoading = true
-        let task = Task { await self.performFetch() }
-        fetchTask = task
-        await task.value
-        // Only the newest fetch clears the flag; a cancelled older fetch that
-        // resumes after a newer one started must not flip loading back off.
-        if fetchTask == task {
-            isLoading = false
-            hasLoadedOnce = true
+    /// Share equivalent refreshes; replace an in-flight request when its
+    /// settings or calendar day changes. Only the accepted request assesses goals.
+    @discardableResult
+    func fetchMileage() async -> Bool {
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        let configuration = FetchConfiguration(
+            includeRunning: includeRunning,
+            includeCycling: includeCycling,
+            includeHiking: includeHiking,
+            includeWalking: includeWalking,
+            calendar: calendar,
+            day: calendar.startOfDay(for: Date())
+        )
+        return await refreshCoordinator.run(configuration: configuration) {
+            self.isLoading = true
+            await self.performFetch(configuration: configuration)
+            guard !Task.isCancelled else { return }
+            self.isLoading = false
+            self.hasLoadedOnce = true
         }
     }
 
-    private func performFetch() async {
+    private func performFetch(configuration: FetchConfiguration) async {
         guard HKHealthStore.isHealthDataAvailable() else { return }
 
-        var calendar = Calendar.current
-        calendar.firstWeekday = 2 // Monday = 2
+        let calendar = configuration.calendar
 
         let now = Date()
         let numberOfWeeks = Self.numberOfWeeks
@@ -123,11 +136,11 @@ final class HealthKitManager {
         // Snapshot the settings for this refresh. Running and cycling are
         // independent HealthKit reads, so start both before awaiting either.
         // This avoids paying their query latency serially.
-        let shouldFetchRunning = includeRunning
-        let shouldFetchCycling = includeCycling
+        let shouldFetchRunning = configuration.includeRunning
+        let shouldFetchCycling = configuration.includeCycling
         let runningPredicate = runningActivityPredicate(
-            includeHiking: includeHiking,
-            includeWalking: includeWalking
+            includeHiking: configuration.includeHiking,
+            includeWalking: configuration.includeWalking
         )
         let cyclingPredicate = HKQuery.predicateForWorkouts(with: .cycling)
 
