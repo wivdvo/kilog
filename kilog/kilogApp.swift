@@ -138,9 +138,23 @@ private struct BootLoadingView: View {
     var body: some View {
         ZStack {
             Color(white: 0.12).ignoresSafeArea()
-            ProgressView()
-                .controlSize(.large)
-                .tint(.white)
+            BootSpinner()
         }
+    }
+}
+
+/// Crisp, vector-drawn loading spinner that stays sharp at any size, unlike the
+/// stock `ProgressView` activity indicator.
+private struct BootSpinner: View {
+    @State private var spinning = false
+
+    var body: some View {
+        Circle()
+            .trim(from: 0, to: 0.75)
+            .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            .frame(width: 32, height: 32)
+            .rotationEffect(.degrees(spinning ? 360 : 0))
+            .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spinning)
+            .onAppear { spinning = true }
     }
 }
