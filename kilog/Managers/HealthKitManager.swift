@@ -13,7 +13,7 @@ import Observation
 
 @MainActor
 @Observable
-class HealthKitManager {
+final class HealthKitManager {
     @ObservationIgnored private let healthStore = HKHealthStore()
     var weeklyMileage: [WeeklyMileage] = []
     var dailyMileage: [DailyMileage] = []
@@ -53,16 +53,26 @@ class HealthKitManager {
 
     // Tracks the in-flight fetch so overlapping refreshes (scene activation,
     // toggling hiking, etc.) coalesce and stale results can't clobber newer ones.
-    @ObservationIgnored private var fetchTask: Task<Void, Never>?
+    @ObservationIgnored private let refreshCoordinator = RefreshCoordinator<FetchConfiguration>()
+
+    private struct FetchConfiguration: Equatable {
+        let includeRunning: Bool
+        let includeCycling: Bool
+        let includeHiking: Bool
+        let includeWalking: Bool
+        let calendar: Calendar
+        let day: Date
+    }
 
     // Number of weeks of history to display.
     private static let numberOfWeeks = 16
 
     // MARK: Authorization
 
-    func requestAuthorization() async {
+    @discardableResult
+    func requestAuthorization() async -> Bool {
         guard HKHealthStore.isHealthDataAvailable() else {
-            return
+            return false
         }
 
         let distanceType = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning)!
@@ -72,44 +82,47 @@ class HealthKitManager {
         do {
             try await healthStore.requestAuthorization(toShare: [], read: [distanceType, cyclingDistanceType, workoutType])
             isAuthorized = true
-            await fetchMileage()
+            return await fetchMileage()
         } catch {
             authorizationError = error
+            return false
         }
     }
 
     // MARK: Data Fetching
 
-    func refreshData() async {
+    @discardableResult
+    func refreshData() async -> Bool {
         await fetchMileage()
     }
 
-    /// Fetches all running (and optionally hiking) workouts for the trailing
-    /// 16-week window in a single query, then buckets them into daily and
-    /// weekly totals locally. This replaces the previous approach of issuing
-    /// one query per day (~128 queries per refresh).
-    ///
-    /// Cancels any in-flight fetch first so that overlapping refreshes complete
-    /// in order and an older, slower query can't overwrite fresher data.
-    func fetchMileage() async {
-        fetchTask?.cancel()
-        isLoading = true
-        let task = Task { await self.performFetch() }
-        fetchTask = task
-        await task.value
-        // Only the newest fetch clears the flag; a cancelled older fetch that
-        // resumes after a newer one started must not flip loading back off.
-        if fetchTask == task {
-            isLoading = false
-            hasLoadedOnce = true
+    /// Share equivalent refreshes; replace an in-flight request when its
+    /// settings or calendar day changes. Only the accepted request assesses goals.
+    @discardableResult
+    func fetchMileage() async -> Bool {
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        let configuration = FetchConfiguration(
+            includeRunning: includeRunning,
+            includeCycling: includeCycling,
+            includeHiking: includeHiking,
+            includeWalking: includeWalking,
+            calendar: calendar,
+            day: calendar.startOfDay(for: Date())
+        )
+        return await refreshCoordinator.run(configuration: configuration) {
+            self.isLoading = true
+            await self.performFetch(configuration: configuration)
+            guard !Task.isCancelled else { return }
+            self.isLoading = false
+            self.hasLoadedOnce = true
         }
     }
 
-    private func performFetch() async {
+    private func performFetch(configuration: FetchConfiguration) async {
         guard HKHealthStore.isHealthDataAvailable() else { return }
 
-        var calendar = Calendar.current
-        calendar.firstWeekday = 2 // Monday = 2
+        let calendar = configuration.calendar
 
         let now = Date()
         let numberOfWeeks = Self.numberOfWeeks
@@ -120,22 +133,43 @@ class HealthKitManager {
             return
         }
 
+        // Snapshot the settings for this refresh. Running and cycling are
+        // independent HealthKit reads, so start both before awaiting either.
+        // This avoids paying their query latency serially.
+        let shouldFetchRunning = configuration.includeRunning
+        let shouldFetchCycling = configuration.includeCycling
+        let runningPredicate = runningActivityPredicate(
+            includeHiking: configuration.includeHiking,
+            includeWalking: configuration.includeWalking
+        )
+        let cyclingPredicate = HKQuery.predicateForWorkouts(with: .cycling)
+
+        async let runningWorkouts = fetchWorkouts(
+            activityPredicate: runningPredicate,
+            from: windowStart,
+            to: now,
+            enabled: shouldFetchRunning
+        )
+        async let cyclingWorkouts = fetchWorkouts(
+            activityPredicate: cyclingPredicate,
+            from: windowStart,
+            to: now,
+            enabled: shouldFetchCycling
+        )
+
+        let (fetchedRunningWorkouts, fetchedCyclingWorkouts) = await (runningWorkouts, cyclingWorkouts)
+        if Task.isCancelled { return }
+
         // MARK: Running (+ hiking)
 
-        if includeRunning {
-            // Fetch every relevant workout in the window once.
-            let workouts = await fetchWorkouts(activityPredicate: runningActivityPredicate(), from: windowStart, to: now)
-
-            // A newer fetch superseded this one while the query was running.
-            if Task.isCancelled { return }
-
+        if shouldFetchRunning {
             // Sum distances into per-day buckets keyed by the workout's start day,
             // tracking hiking and walking distance separately so we can flag days
             // that were mostly one or the other.
             var metersByDay: [Date: Double] = [:]
             var hikingMetersByDay: [Date: Double] = [:]
             var walkingMetersByDay: [Date: Double] = [:]
-            for workout in workouts {
+            for workout in fetchedRunningWorkouts {
                 let day = calendar.startOfDay(for: workout.startDate)
                 let meters = workout.totalDistance?.doubleValue(for: .meter()) ?? 0
                 metersByDay[day, default: 0] += meters
@@ -177,15 +211,12 @@ class HealthKitManager {
 
         // MARK: Cycling
 
-        if includeCycling {
-            let workouts = await fetchWorkouts(activityPredicate: HKQuery.predicateForWorkouts(with: .cycling), from: windowStart, to: now)
-            if Task.isCancelled { return }
-
+        if shouldFetchCycling {
             // Indoor and outdoor cycling both count toward the totals; indoor
             // meters are tracked separately so we can flag mostly-indoor days.
             var metersByDay: [Date: Double] = [:]
             var indoorMetersByDay: [Date: Double] = [:]
-            for workout in workouts {
+            for workout in fetchedCyclingWorkouts {
                 let day = calendar.startOfDay(for: workout.startDate)
                 let meters = workout.totalDistance?.doubleValue(for: .meter()) ?? 0
                 metersByDay[day, default: 0] += meters
@@ -233,7 +264,9 @@ class HealthKitManager {
         var weeks: [WeeklyMileage] = []
         var days: [DailyMileage] = []
 
-        for weekOffset in 0..<numberOfWeeks {
+        // Build oldest-to-newest so the result is already chronological. This
+        // avoids repeated front insertion and a second sort of the daily data.
+        for weekOffset in (0..<numberOfWeeks).reversed() {
             guard let mondayOfWeek = calendar.date(byAdding: .weekOfYear, value: -weekOffset, to: currentWeekStart),
                   let endOfWeek = calendar.date(byAdding: .day, value: 7, to: mondayOfWeek) else {
                 continue
@@ -256,18 +289,18 @@ class HealthKitManager {
                 ))
             }
 
-            weeks.insert(WeeklyMileage(
+            weeks.append(WeeklyMileage(
                 weekStartDate: mondayOfWeek,
                 weekEndDate: endOfWeek,
                 distanceInKm: weekMeters / 1000.0
-            ), at: 0) // Insert at beginning to maintain chronological order
+            ))
         }
 
-        return (weeks, days.sorted { $0.date < $1.date })
+        return (weeks, days)
     }
 
     /// Predicate matching running workouts, plus hiking and/or walking when enabled.
-    private func runningActivityPredicate() -> NSPredicate {
+    private func runningActivityPredicate(includeHiking: Bool, includeWalking: Bool) -> NSPredicate {
         // Predicate for running workouts (includes outdoor, treadmill, and trail)
         var predicates = [HKQuery.predicateForWorkouts(with: .running)]
 
@@ -285,27 +318,23 @@ class HealthKitManager {
     }
 
     /// Fetches all workouts matching the given activity predicate overlapping the range.
-    private func fetchWorkouts(activityPredicate: NSPredicate, from startDate: Date, to endDate: Date) async -> [HKWorkout] {
+    private func fetchWorkouts(
+        activityPredicate: NSPredicate,
+        from startDate: Date,
+        to endDate: Date,
+        enabled: Bool
+    ) async -> [HKWorkout] {
+        guard enabled else { return [] }
+
         // Date range predicate - no options means workouts that overlap with the range
         let datePredicate = HKQuery.predicateForSamples(withStart: startDate, end: endDate, options: [])
         let compound = NSCompoundPredicate(andPredicateWithSubpredicates: [activityPredicate, datePredicate])
-
-        return await withCheckedContinuation { continuation in
-            let query = HKSampleQuery(
-                sampleType: HKObjectType.workoutType(),
-                predicate: compound,
-                limit: HKObjectQueryNoLimit,
-                sortDescriptors: nil
-            ) { _, samples, error in
-                guard let workouts = samples as? [HKWorkout], error == nil else {
-                    continuation.resume(returning: [])
-                    return
-                }
-                continuation.resume(returning: workouts)
-            }
-
-            self.healthStore.execute(query)
-        }
+        let descriptor = HKSampleQueryDescriptor(
+            predicates: [.workout(compound)],
+            sortDescriptors: [],
+            limit: nil
+        )
+        return (try? await descriptor.result(for: healthStore)) ?? []
     }
 }
 

@@ -1,0 +1,259 @@
+{
+  "title": "MacBook ISO - Keychron-style German character layer",
+  "rules": [
+    {
+      "description": "Built-in ISO key held: [ ; ' - produce ü ö ä ß (Shift: Ü Ö Ä ?)",
+      "manipulators": [
+        {
+          "type": "basic",
+          "from": {
+            "key_code": "non_us_backslash",
+            "modifiers": { "optional": ["any"] }
+          },
+          "to": [
+            {
+              "set_variable": {
+                "name": "macbook_iso_umlaut_layer",
+                "value": 1,
+                "key_up_value": 0
+              }
+            }
+          ],
+          "conditions": [
+            {
+              "type": "device_if",
+              "identifiers": [{ "is_built_in_keyboard": true }]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "key_code": "open_bracket",
+            "modifiers": {
+              "mandatory": ["shift"],
+              "optional": ["caps_lock"]
+            }
+          },
+          "to": [
+            { "key_code": "u", "modifiers": ["left_option"], "repeat": false },
+            { "key_code": "u", "modifiers": ["left_shift"], "repeat": false },
+            { "key_code": "vk_none" }
+          ],
+          "conditions": [
+            { "type": "variable_if", "name": "macbook_iso_umlaut_layer", "value": 1 },
+            { "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] },
+            {
+              "type": "input_source_if",
+              "input_sources": [
+                { "input_source_id": "^com\\.apple\\.keylayout\\.ABC$" },
+                { "input_source_id": "^com\\.apple\\.keylayout\\.US$" }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "key_code": "semicolon",
+            "modifiers": {
+              "mandatory": ["shift"],
+              "optional": ["caps_lock"]
+            }
+          },
+          "to": [
+            { "key_code": "u", "modifiers": ["left_option"], "repeat": false },
+            { "key_code": "o", "modifiers": ["left_shift"], "repeat": false },
+            { "key_code": "vk_none" }
+          ],
+          "conditions": [
+            { "type": "variable_if", "name": "macbook_iso_umlaut_layer", "value": 1 },
+            { "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] },
+            {
+              "type": "input_source_if",
+              "input_sources": [
+                { "input_source_id": "^com\\.apple\\.keylayout\\.ABC$" },
+                { "input_source_id": "^com\\.apple\\.keylayout\\.US$" }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "key_code": "quote",
+            "modifiers": {
+              "mandatory": ["shift"],
+              "optional": ["caps_lock"]
+            }
+          },
+          "to": [
+            { "key_code": "u", "modifiers": ["left_option"], "repeat": false },
+            { "key_code": "a", "modifiers": ["left_shift"], "repeat": false },
+            { "key_code": "vk_none" }
+          ],
+          "conditions": [
+            { "type": "variable_if", "name": "macbook_iso_umlaut_layer", "value": 1 },
+            { "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] },
+            {
+              "type": "input_source_if",
+              "input_sources": [
+                { "input_source_id": "^com\\.apple\\.keylayout\\.ABC$" },
+                { "input_source_id": "^com\\.apple\\.keylayout\\.US$" }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "key_code": "hyphen",
+            "modifiers": {
+              "mandatory": ["shift"],
+              "optional": ["caps_lock"]
+            }
+          },
+          "to": [
+            { "key_code": "slash", "modifiers": ["left_shift"], "repeat": false },
+            { "key_code": "vk_none" }
+          ],
+          "conditions": [
+            { "type": "variable_if", "name": "macbook_iso_umlaut_layer", "value": 1 },
+            { "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] },
+            {
+              "type": "input_source_if",
+              "input_sources": [
+                { "input_source_id": "^com\\.apple\\.keylayout\\.ABC$" },
+                { "input_source_id": "^com\\.apple\\.keylayout\\.US$" }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "key_code": "open_bracket",
+            "modifiers": { "optional": ["caps_lock"] }
+          },
+          "to": [
+            { "key_code": "u", "modifiers": ["left_option"], "repeat": false },
+            { "key_code": "u", "repeat": false },
+            { "key_code": "vk_none" }
+          ],
+          "conditions": [
+            { "type": "variable_if", "name": "macbook_iso_umlaut_layer", "value": 1 },
+            { "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] },
+            {
+              "type": "input_source_if",
+              "input_sources": [
+                { "input_source_id": "^com\\.apple\\.keylayout\\.ABC$" },
+                { "input_source_id": "^com\\.apple\\.keylayout\\.US$" }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "key_code": "semicolon",
+            "modifiers": { "optional": ["caps_lock"] }
+          },
+          "to": [
+            { "key_code": "u", "modifiers": ["left_option"], "repeat": false },
+            { "key_code": "o", "repeat": false },
+            { "key_code": "vk_none" }
+          ],
+          "conditions": [
+            { "type": "variable_if", "name": "macbook_iso_umlaut_layer", "value": 1 },
+            { "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] },
+            {
+              "type": "input_source_if",
+              "input_sources": [
+                { "input_source_id": "^com\\.apple\\.keylayout\\.ABC$" },
+                { "input_source_id": "^com\\.apple\\.keylayout\\.US$" }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "key_code": "quote",
+            "modifiers": { "optional": ["caps_lock"] }
+          },
+          "to": [
+            { "key_code": "u", "modifiers": ["left_option"], "repeat": false },
+            { "key_code": "a", "repeat": false },
+            { "key_code": "vk_none" }
+          ],
+          "conditions": [
+            { "type": "variable_if", "name": "macbook_iso_umlaut_layer", "value": 1 },
+            { "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] },
+            {
+              "type": "input_source_if",
+              "input_sources": [
+                { "input_source_id": "^com\\.apple\\.keylayout\\.ABC$" },
+                { "input_source_id": "^com\\.apple\\.keylayout\\.US$" }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "key_code": "hyphen",
+            "modifiers": { "optional": ["caps_lock"] }
+          },
+          "to": [
+            { "key_code": "s", "modifiers": ["left_option"], "repeat": false },
+            { "key_code": "vk_none" }
+          ],
+          "conditions": [
+            { "type": "variable_if", "name": "macbook_iso_umlaut_layer", "value": 1 },
+            { "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] },
+            {
+              "type": "input_source_if",
+              "input_sources": [
+                { "input_source_id": "^com\\.apple\\.keylayout\\.ABC$" },
+                { "input_source_id": "^com\\.apple\\.keylayout\\.US$" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "description": "Optional parity: Caps Lock is Escape; Fn/Globe+Caps Lock is Caps Lock",
+      "manipulators": [
+        {
+          "type": "basic",
+          "from": {
+            "key_code": "caps_lock",
+            "modifiers": {
+              "mandatory": ["fn"],
+              "optional": ["any"]
+            }
+          },
+          "to": [
+            { "key_code": "caps_lock", "hold_down_milliseconds": 200 },
+            { "key_code": "vk_none" }
+          ],
+          "conditions": [
+            { "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }
+          ]
+        },
+        {
+          "type": "basic",
+          "from": {
+            "key_code": "caps_lock",
+            "modifiers": { "optional": ["any"] }
+          },
+          "to": [{ "key_code": "escape" }],
+          "conditions": [
+            { "type": "device_if", "identifiers": [{ "is_built_in_keyboard": true }] }
+          ]
+        }
+      ]
+    }
+  ]
+}

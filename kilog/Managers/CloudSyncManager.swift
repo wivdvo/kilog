@@ -4,7 +4,6 @@
 //
 
 import Foundation
-import Observation
 
 // MARK: - Cloud Sync Manager
 
@@ -20,7 +19,6 @@ import Observation
 /// when present. This means a deletion on one device may be resurrected by
 /// another, which is an acceptable trade-off for a personal running log.
 @MainActor
-@Observable
 final class CloudSyncManager {
     static let store = NSUbiquitousKeyValueStore.default
 
@@ -56,6 +54,7 @@ final class CloudSyncManager {
     private weak var settingsManager: SettingsManager?
 
     private var observer: NSObjectProtocol?
+    private var cloudNeedsSynchronization = false
 
     /// Wire up the managers, begin observing remote changes, and perform an
     /// initial reconcile so both stores agree before the UI settles.
@@ -72,14 +71,16 @@ final class CloudSyncManager {
         self.raceManager = raceManager
         self.settingsManager = settingsManager
 
-        observer = NotificationCenter.default.addObserver(
-            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
-            object: Self.store,
-            queue: .main
-        ) { [weak self] _ in
-            guard let self else { return }
-            Task { @MainActor in
-                self.reconcileAndReload()
+        if observer == nil {
+            observer = NotificationCenter.default.addObserver(
+                forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+                object: Self.store,
+                queue: .main
+            ) { [weak self] _ in
+                guard let self else { return }
+                Task { @MainActor in
+                    self.reconcileAndReload()
+                }
             }
         }
 
@@ -96,84 +97,136 @@ final class CloudSyncManager {
     // MARK: - Reconcile
 
     private func reconcileAndReload() {
-        mergeDictionary(key: dayTypesKey)
-        mergeDictionary(key: weeklyGoalsKey)
-        mergeStringSet(key: completedWeeksKey)
-        mergeStringSet(key: completedWeeksDefaultOnlyKey)
-        mergeStringSet(key: completedWeeksEffectiveKey)
-        mergeScalar(key: defaultGoalKey)
-        mergeScalar(key: streakModeKey)
-        mergeDictionary(key: cyclingWeeklyGoalsKey)
-        mergeStringSet(key: cyclingCompletedWeeksKey)
-        mergeStringSet(key: cyclingCompletedWeeksDefaultOnlyKey)
-        mergeStringSet(key: cyclingCompletedWeeksEffectiveKey)
-        mergeScalar(key: cyclingDefaultGoalKey)
-        mergeScalar(key: cyclingStreakModeKey)
-        mergeRaces(key: racesKey)
-        for key in settingKeys { mergeScalar(key: key) }
-        Self.store.synchronize()
+        cloudNeedsSynchronization = false
 
-        dayTypeManager?.reload()
-        weeklyGoalManager?.reload()
-        cyclingWeeklyGoalManager?.reload()
-        raceManager?.reload()
-        settingsManager?.reload()
+        let dayTypesChanged = mergeDictionary(key: dayTypesKey)
+        let runningGoalsChanged = [
+            mergeDictionary(key: weeklyGoalsKey),
+            mergeStringSet(key: completedWeeksKey),
+            mergeStringSet(key: completedWeeksDefaultOnlyKey),
+            mergeStringSet(key: completedWeeksEffectiveKey),
+            mergeScalar(key: defaultGoalKey),
+            mergeScalar(key: streakModeKey)
+        ].contains(true)
+        let cyclingGoalsChanged = [
+            mergeDictionary(key: cyclingWeeklyGoalsKey),
+            mergeStringSet(key: cyclingCompletedWeeksKey),
+            mergeStringSet(key: cyclingCompletedWeeksDefaultOnlyKey),
+            mergeStringSet(key: cyclingCompletedWeeksEffectiveKey),
+            mergeScalar(key: cyclingDefaultGoalKey),
+            mergeScalar(key: cyclingStreakModeKey)
+        ].contains(true)
+        let racesChanged = mergeRaces(key: racesKey)
+        let settingsChanged = settingKeys.map { mergeScalar(key: $0) }.contains(true)
+
+        if cloudNeedsSynchronization {
+            Self.store.synchronize()
+        }
+
+        // Reload only models whose local backing data actually changed. This
+        // avoids invalidating unrelated SwiftUI views after every cloud event.
+        if dayTypesChanged { dayTypeManager?.reload() }
+        if runningGoalsChanged { weeklyGoalManager?.reload() }
+        if cyclingGoalsChanged { cyclingWeeklyGoalManager?.reload() }
+        if racesChanged { raceManager?.reload() }
+        if settingsChanged { settingsManager?.reload() }
     }
 
     // MARK: - Merge Helpers
 
     /// Union two `[String: Any]` dictionaries, cloud values winning on conflict,
     /// and write the result back to both stores.
-    private func mergeDictionary(key: String) {
+    @discardableResult
+    private func mergeDictionary(key: String) -> Bool {
         let local = UserDefaults.standard.dictionary(forKey: key) ?? [:]
         let cloud = Self.store.dictionary(forKey: key) ?? [:]
-        guard !local.isEmpty || !cloud.isEmpty else { return }
+        guard !local.isEmpty || !cloud.isEmpty else { return false }
 
         var merged = local
         for (k, v) in cloud { merged[k] = v }
 
-        UserDefaults.standard.set(merged, forKey: key)
-        Self.store.set(merged, forKey: key)
+        let localChanged = !(local as NSDictionary).isEqual(to: merged)
+        if localChanged {
+            UserDefaults.standard.set(merged, forKey: key)
+        }
+        if !(cloud as NSDictionary).isEqual(to: merged) {
+            Self.store.set(merged, forKey: key)
+            cloudNeedsSynchronization = true
+        }
+        return localChanged
     }
 
     /// Union two string arrays (treated as sets) and write the result to both.
-    private func mergeStringSet(key: String) {
+    @discardableResult
+    private func mergeStringSet(key: String) -> Bool {
         let local = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
         let cloud = Set((Self.store.array(forKey: key) as? [String]) ?? [])
-        guard !local.isEmpty || !cloud.isEmpty else { return }
+        guard !local.isEmpty || !cloud.isEmpty else { return false }
 
-        let merged = Array(local.union(cloud))
-        UserDefaults.standard.set(merged, forKey: key)
-        Self.store.set(merged, forKey: key)
+        let merged = local.union(cloud)
+        if local != merged {
+            UserDefaults.standard.set(merged.sorted(), forKey: key)
+        }
+        if cloud != merged {
+            Self.store.set(merged.sorted(), forKey: key)
+            cloudNeedsSynchronization = true
+        }
+        return local != merged
     }
 
     /// Merge encoded races by `id`, cloud entries winning on conflict.
-    private func mergeRaces(key: String) {
+    @discardableResult
+    private func mergeRaces(key: String) -> Bool {
         let decoder = JSONDecoder()
         let local = UserDefaults.standard.data(forKey: key)
             .flatMap { try? decoder.decode([Race].self, from: $0) } ?? []
         let cloud = Self.store.data(forKey: key)
             .flatMap { try? decoder.decode([Race].self, from: $0) } ?? []
-        guard !local.isEmpty || !cloud.isEmpty else { return }
+        guard !local.isEmpty || !cloud.isEmpty else { return false }
 
         var byId: [UUID: Race] = [:]
         for race in local { byId[race.id] = race }
         for race in cloud { byId[race.id] = race }
         let merged = Array(byId.values).sorted { $0.date < $1.date }
 
-        if let data = try? JSONEncoder().encode(merged) {
-            UserDefaults.standard.set(data, forKey: key)
-            Self.store.set(data, forKey: key)
+        let localChanged = local != merged
+        let cloudChanged = cloud != merged
+        if (localChanged || cloudChanged), let data = try? JSONEncoder().encode(merged) {
+            if localChanged {
+                UserDefaults.standard.set(data, forKey: key)
+            }
+            if cloudChanged {
+                Self.store.set(data, forKey: key)
+                cloudNeedsSynchronization = true
+            }
         }
+        return localChanged
     }
 
     /// For a scalar value, take the cloud value if present, otherwise push the
     /// local value up so a first-time device seeds the cloud.
-    private func mergeScalar(key: String) {
+    @discardableResult
+    private func mergeScalar(key: String) -> Bool {
         if let cloudValue = Self.store.object(forKey: key) {
+            let localValue = UserDefaults.standard.object(forKey: key)
+            guard !propertyListValuesEqual(localValue, cloudValue) else { return false }
             UserDefaults.standard.set(cloudValue, forKey: key)
+            return true
         } else if let localValue = UserDefaults.standard.object(forKey: key) {
             Self.store.set(localValue, forKey: key)
+            cloudNeedsSynchronization = true
+        }
+        return false
+    }
+
+    private func propertyListValuesEqual(_ lhs: Any?, _ rhs: Any?) -> Bool {
+        switch (lhs, rhs) {
+        case (nil, nil):
+            return true
+        case let (lhs as NSObject, rhs as NSObject):
+            return lhs.isEqual(rhs)
+        default:
+            return false
         }
     }
 }

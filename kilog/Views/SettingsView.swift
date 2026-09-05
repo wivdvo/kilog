@@ -9,10 +9,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var settingsManager: SettingsManager
-    var dayTypeManager: DayTypeManager
     var weeklyGoalManager: WeeklyGoalManager
     var cyclingWeeklyGoalManager: WeeklyGoalManager
-    var raceManager: RaceManager
     var healthKitManager: HealthKitManager
     @State private var showCopiedConfirmation = false
 

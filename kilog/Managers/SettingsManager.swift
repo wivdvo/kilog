@@ -21,29 +21,28 @@ extension Color {
 // MARK: - Settings Manager
 @MainActor
 @Observable
-class SettingsManager {
+final class SettingsManager {
     // Fixed theme colors. No longer user-customizable, but still used
     // throughout the app to color run types and accents.
     let primaryColor = SettingsManager.defaultPrimaryColor
     let goalDotColor = SettingsManager.defaultGoalDotColor
     let workoutColor = SettingsManager.defaultWorkoutColor
-    let raceColor = SettingsManager.defaultRaceColor
     let hikeColor = SettingsManager.defaultHikeColor
 
     var includeRunning: Bool = true {
-        didSet { saveToUserDefaults() }
+        didSet { save(includeRunning, oldValue: oldValue, forKey: includeRunningKey) }
     }
     var includeCycling: Bool = true {
-        didSet { saveToUserDefaults() }
+        didSet { save(includeCycling, oldValue: oldValue, forKey: includeCyclingKey) }
     }
     var includeHiking: Bool = true {
-        didSet { saveToUserDefaults() }
+        didSet { save(includeHiking, oldValue: oldValue, forKey: includeHikingKey) }
     }
     var includeWalking: Bool = false {
-        didSet { saveToUserDefaults() }
+        didSet { save(includeWalking, oldValue: oldValue, forKey: includeWalkingKey) }
     }
     var hideGoalMarkersWhenMet: Bool = true {
-        didSet { saveToUserDefaults() }
+        didSet { save(hideGoalMarkersWhenMet, oldValue: oldValue, forKey: hideGoalMarkersWhenMetKey) }
     }
 
     private let includeRunningKey = "settings_includeRunning"
@@ -60,7 +59,6 @@ class SettingsManager {
     static let defaultPrimaryColor = Color(hex: 0x669D34)
     static let defaultGoalDotColor = Color(hex: 0x999999).opacity(0.5)
     static let defaultWorkoutColor = Color(hex: 0x982ABC)
-    static let defaultRaceColor = Color(hex: 0xC62828)
     static let defaultHikeColor = Color(hex: 0xFF8D28)
 
     func color(for dayType: DayType) -> Color {
@@ -81,21 +79,10 @@ class SettingsManager {
         loadFromUserDefaults()
     }
 
-    private func saveToUserDefaults() {
-        guard !isLoading else { return }
-        let defaults = UserDefaults.standard
-        let store = CloudSyncManager.store
-        defaults.set(includeRunning, forKey: includeRunningKey)
-        defaults.set(includeCycling, forKey: includeCyclingKey)
-        defaults.set(includeHiking, forKey: includeHikingKey)
-        defaults.set(includeWalking, forKey: includeWalkingKey)
-        defaults.set(hideGoalMarkersWhenMet, forKey: hideGoalMarkersWhenMetKey)
-
-        store.set(includeRunning, forKey: includeRunningKey)
-        store.set(includeCycling, forKey: includeCyclingKey)
-        store.set(includeHiking, forKey: includeHikingKey)
-        store.set(includeWalking, forKey: includeWalkingKey)
-        store.set(hideGoalMarkersWhenMet, forKey: hideGoalMarkersWhenMetKey)
+    private func save(_ value: Bool, oldValue: Bool, forKey key: String) {
+        guard !isLoading, value != oldValue else { return }
+        UserDefaults.standard.set(value, forKey: key)
+        CloudSyncManager.store.set(value, forKey: key)
     }
 
     private func loadFromUserDefaults() {

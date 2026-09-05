@@ -8,7 +8,7 @@ import Observation
 
 // MARK: - Race Model
 
-struct Race: Identifiable, Codable {
+struct Race: Identifiable, Codable, Equatable {
     let id: UUID
     var name: String
     var date: Date
@@ -24,7 +24,7 @@ struct Race: Identifiable, Codable {
 
 @MainActor
 @Observable
-class RaceManager {
+final class RaceManager {
     private(set) var races: [Race] = []
     
     private let userDefaultsKey = "races_v1"
@@ -47,7 +47,8 @@ class RaceManager {
     }
 
     var soonestUpcomingRace: Race? {
-        upcomingRaces.sorted { $0.date < $1.date }.first
+        let today = Calendar.current.startOfDay(for: Date())
+        return races.first { Calendar.current.startOfDay(for: $0.date) >= today }
     }
     
     func addRace(name: String, date: Date) {
@@ -98,7 +99,7 @@ class RaceManager {
     private func loadFromUserDefaults() {
         if let data = UserDefaults.standard.data(forKey: userDefaultsKey),
            let decoded = try? JSONDecoder().decode([Race].self, from: data) {
-            races = decoded
+            races = decoded.sorted { $0.date < $1.date }
             return
         }
         

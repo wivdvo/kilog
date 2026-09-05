@@ -10,7 +10,7 @@ import Observation
 
 @MainActor
 @Observable
-class WeeklyGoalManager {
+final class WeeklyGoalManager {
     private(set) var weeklyGoals: [String: Double] = [:]
 
     // Two independent completion records per week, one per streak rule, so the
@@ -29,14 +29,20 @@ class WeeklyGoalManager {
     /// Optional fallback goal applied to any week without an explicit goal.
     /// Persisted separately from per-week goals; `nil` means unset.
     var defaultWeeklyGoal: Double? {
-        didSet { saveDefaultGoal() }
+        didSet {
+            guard defaultWeeklyGoal != oldValue else { return }
+            saveDefaultGoal()
+        }
     }
 
     /// When true, streaks are assessed against the default weekly goal only,
     /// ignoring per-week explicit goals. When false (default), streaks use the
     /// effective goal (per-week goal, falling back to the default).
     var streakUsesDefaultGoalOnly: Bool = false {
-        didSet { saveStreakMode() }
+        didSet {
+            guard streakUsesDefaultGoalOnly != oldValue else { return }
+            saveStreakMode()
+        }
     }
 
     // Storage keys are namespaced per activity. Running uses the original,
@@ -48,6 +54,7 @@ class WeeklyGoalManager {
     private let legacyCompletedWeeksKey: String  // old single set, for one-time migration
     private let defaultGoalKey: String
     private let streakModeKey: String
+    @ObservationIgnored private var isLoading = false
 
     // Cached rather than re-allocated on every key computation — DateFormatter
     // creation is expensive and these run inside streak/render hot paths.
@@ -80,8 +87,10 @@ class WeeklyGoalManager {
     func setGoal(for date: Date, goal: Double?) {
         let key = weekKey(for: date)
         if let goal = goal, goal > 0 {
+            guard weeklyGoals[key] != goal else { return }
             weeklyGoals[key] = goal
         } else {
+            guard weeklyGoals[key] != nil else { return }
             weeklyGoals.removeValue(forKey: key)
         }
         saveToUserDefaults()
@@ -256,8 +265,8 @@ class WeeklyGoalManager {
     }
 
     private func saveCompletedWeeks() {
-        let defaultOnly = Array(completedWeeksDefaultOnly)
-        let effective = Array(completedWeeksEffective)
+        let defaultOnly = completedWeeksDefaultOnly.sorted()
+        let effective = completedWeeksEffective.sorted()
         UserDefaults.standard.set(defaultOnly, forKey: completedWeeksDefaultOnlyKey)
         UserDefaults.standard.set(effective, forKey: completedWeeksEffectiveKey)
         CloudSyncManager.store.set(defaultOnly, forKey: completedWeeksDefaultOnlyKey)
@@ -294,6 +303,7 @@ class WeeklyGoalManager {
     }
 
     private func saveDefaultGoal() {
+        guard !isLoading else { return }
         if let goal = defaultWeeklyGoal, goal > 0 {
             UserDefaults.standard.set(goal, forKey: defaultGoalKey)
             CloudSyncManager.store.set(goal, forKey: defaultGoalKey)
@@ -304,11 +314,14 @@ class WeeklyGoalManager {
     }
 
     private func saveStreakMode() {
+        guard !isLoading else { return }
         UserDefaults.standard.set(streakUsesDefaultGoalOnly, forKey: streakModeKey)
         CloudSyncManager.store.set(streakUsesDefaultGoalOnly, forKey: streakModeKey)
     }
 
     private func loadFromUserDefaults() {
+        isLoading = true
+        defer { isLoading = false }
         if let dict = UserDefaults.standard.dictionary(forKey: userDefaultsKey) as? [String: Double] {
             weeklyGoals = dict
         }
