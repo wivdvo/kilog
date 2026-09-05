@@ -20,8 +20,7 @@ struct kilogApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     // Full-screen boot splash shown on cold launch until the first HealthKit
-    // load finishes (or a hard timeout), with a minimum on-screen time so it's
-    // actually perceptible rather than a sub-100ms flash.
+    // load finishes (or a hard timeout).
     @State private var isBooting = true
 
     /// Keeps the splash up until data is ready, then fades it out. Never hangs:
@@ -34,12 +33,6 @@ struct kilogApp: App {
                 do { try await Task.sleep(for: .milliseconds(50)) }
                 catch { return }
             }
-        }
-        let minimum = 0.8
-        let elapsed = Date().timeIntervalSince(start)
-        if elapsed < minimum {
-            do { try await Task.sleep(for: .seconds(minimum - elapsed)) }
-            catch { return }
         }
         guard !Task.isCancelled else { return }
         withAnimation(.easeOut(duration: 0.35)) {
