@@ -14,7 +14,6 @@ import Observation
 @MainActor
 @Observable
 final class HealthKitManager {
-    @ObservationIgnored private let healthStore = HKHealthStore()
     var weeklyMileage: [WeeklyMileage] = []
     var dailyMileage: [DailyMileage] = []
     // Cycling equivalents of the running totals above.
@@ -29,18 +28,99 @@ final class HealthKitManager {
     // Cycling equivalent: days that were mostly indoor cycling, auto-classified
     // with the same orange circle used for hikes on the running page.
     var autoIndoorCycleDates: Set<Date> = []
-    var isAuthorized = false
+    enum AccessState { case checking, needsRequest, ready, unavailable, failed }
+    var accessState: AccessState = .checking
+    // HealthKit does not disclose read permission; ready means no request is pending.
+    var isAuthorized: Bool { accessState == .ready }
+    var isRequestingAuthorization = false
+    var refreshError: Error?
+    var refreshRevision = 0
+    @ObservationIgnored private var lifecycleGeneration = 0
+    @ObservationIgnored private var isForeground = false
+    @ObservationIgnored private let authorizationStatus: () async throws -> HKAuthorizationRequestStatus
+    @ObservationIgnored private let authorize: () async throws -> Void
+    @ObservationIgnored private let queryWorkouts: (NSPredicate, Date, Date) async throws -> [HKWorkout]
+    @ObservationIgnored private let healthAvailable: () -> Bool
+
     var authorizationError: Error?
     // True while a data fetch is in flight.
     var isLoading = false
-    // Flips true once the first fetch completes. Until then the UI shows a
-    // loading indicator instead of the empty/zeroed charts.
+    // Only a successful, fully published fetch can end the initial loading state.
     var hasLoadedOnce = false
     @ObservationIgnored var includeRunning: Bool = true
     @ObservationIgnored var includeCycling: Bool = true
     @ObservationIgnored var includeHiking: Bool = true
     @ObservationIgnored var includeWalking: Bool = false
 
+    init(
+        healthAvailable: @escaping () -> Bool = { HKHealthStore.isHealthDataAvailable() },
+        authorizationStatus: (() async throws -> HKAuthorizationRequestStatus)? = nil,
+        authorize: (() async throws -> Void)? = nil,
+        queryWorkouts: ((NSPredicate, Date, Date) async throws -> [HKWorkout])? = nil
+    ) {
+        let store = HKHealthStore()
+        let read: Set<HKObjectType> = [
+            HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceCycling),
+            HKObjectType.workoutType()
+        ]
+        self.healthAvailable = healthAvailable
+        self.authorizationStatus = authorizationStatus ?? {
+            try await store.statusForAuthorizationRequest(toShare: [], read: read)
+        }
+        self.authorize = authorize ?? {
+            try await store.requestAuthorization(toShare: [], read: read)
+        }
+        self.queryWorkouts = queryWorkouts ?? { predicate, start, end in
+            let dates = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
+            let compound = NSCompoundPredicate(andPredicateWithSubpredicates: [predicate, dates])
+            return try await HKSampleQueryDescriptor(
+                predicates: [.workout(compound)], sortDescriptors: [], limit: nil
+            ).result(for: store)
+        }
+    }
+
+    func enterBackground() {
+        isForeground = false
+        lifecycleGeneration += 1
+        refreshCoordinator.cancel()
+        isLoading = false
+    }
+
+    /// Called only in the foreground. Never presents the system permission sheet.
+    func activate() async {
+        isForeground = true
+        guard !isRequestingAuthorization else { return }
+        let generation = lifecycleGeneration
+        guard healthAvailable() else {
+            accessState = .unavailable
+            return
+        }
+        do {
+            let status = try await authorizationStatus()
+            guard !Task.isCancelled, generation == lifecycleGeneration else { return }
+            authorizationError = nil
+            switch status {
+            case .unnecessary: accessState = .ready
+            case .shouldRequest: accessState = .needsRequest
+            default:
+                accessState = .failed
+                return
+            }
+            if isAuthorized {
+                // A short bounded retry handles HealthKit becoming available after unlock.
+                for attempt in 0..<3 {
+                    _ = await refreshData()
+                    guard !Task.isCancelled, generation == lifecycleGeneration else { return }
+                    guard refreshError != nil else { return }
+                    if attempt < 2 { try await Task.sleep(for: .seconds(attempt + 1)) }
+                }
+            }
+        } catch {
+            guard !Task.isCancelled, generation == lifecycleGeneration else { return }
+            authorizationError = error
+            if !hasLoadedOnce { accessState = .failed }
+        }
+    }
     /// The weekly totals for the given activity.
     func weeklyMileage(for activity: ActivityMode) -> [WeeklyMileage] {
         activity == .bike ? cyclingWeeklyMileage : weeklyMileage
@@ -71,18 +151,15 @@ final class HealthKitManager {
 
     @discardableResult
     func requestAuthorization() async -> Bool {
-        guard HKHealthStore.isHealthDataAvailable() else {
-            return false
-        }
-
-        let distanceType = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning)!
-        let cyclingDistanceType = HKQuantityType.quantityType(forIdentifier: .distanceCycling)!
-        let workoutType = HKObjectType.workoutType()
-
+        guard healthAvailable(), !isRequestingAuthorization else { return false }
+        isRequestingAuthorization = true
+        defer { isRequestingAuthorization = false }
         do {
-            try await healthStore.requestAuthorization(toShare: [], read: [distanceType, cyclingDistanceType, workoutType])
-            isAuthorized = true
-            return await fetchMileage()
+            try await authorize()
+            authorizationError = nil
+            accessState = .ready
+            guard isForeground, !Task.isCancelled else { return false }
+            return await refreshData()
         } catch {
             authorizationError = error
             return false
@@ -93,7 +170,8 @@ final class HealthKitManager {
 
     @discardableResult
     func refreshData() async -> Bool {
-        await fetchMileage()
+        guard isAuthorized else { return false }
+        return await fetchMileage()
     }
 
     /// Share equivalent refreshes; replace an in-flight request when its
@@ -110,17 +188,28 @@ final class HealthKitManager {
             calendar: calendar,
             day: calendar.startOfDay(for: Date())
         )
-        return await refreshCoordinator.run(configuration: configuration) {
+        var published = false
+        let accepted = await refreshCoordinator.run(configuration: configuration) {
             self.isLoading = true
-            await self.performFetch(configuration: configuration)
+            do {
+                try await self.performFetch(configuration: configuration)
+                try Task.checkCancellation()
+                self.refreshError = nil
+                self.hasLoadedOnce = true
+                self.refreshRevision += 1
+                published = true
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.refreshError = error
+            }
             guard !Task.isCancelled else { return }
             self.isLoading = false
-            self.hasLoadedOnce = true
         }
+        return accepted && published
     }
 
-    private func performFetch(configuration: FetchConfiguration) async {
-        guard HKHealthStore.isHealthDataAvailable() else { return }
+    private func performFetch(configuration: FetchConfiguration) async throws {
+        guard healthAvailable() else { throw HKError(.errorHealthDataUnavailable) }
 
         let calendar = configuration.calendar
 
@@ -130,7 +219,7 @@ final class HealthKitManager {
         // Monday of the current week, and the Monday that begins the window.
         guard let currentWeekStart = calendar.dateInterval(of: .weekOfYear, for: now)?.start,
               let windowStart = calendar.date(byAdding: .weekOfYear, value: -(numberOfWeeks - 1), to: currentWeekStart) else {
-            return
+            throw HKError(.errorInvalidArgument)
         }
 
         // Snapshot the settings for this refresh. Running and cycling are
@@ -157,7 +246,7 @@ final class HealthKitManager {
             enabled: shouldFetchCycling
         )
 
-        let (fetchedRunningWorkouts, fetchedCyclingWorkouts) = await (runningWorkouts, cyclingWorkouts)
+        let (fetchedRunningWorkouts, fetchedCyclingWorkouts) = try await (runningWorkouts, cyclingWorkouts)
         if Task.isCancelled { return }
 
         // MARK: Running (+ hiking)
@@ -323,18 +412,9 @@ final class HealthKitManager {
         from startDate: Date,
         to endDate: Date,
         enabled: Bool
-    ) async -> [HKWorkout] {
+    ) async throws -> [HKWorkout] {
         guard enabled else { return [] }
-
-        // Date range predicate - no options means workouts that overlap with the range
-        let datePredicate = HKQuery.predicateForSamples(withStart: startDate, end: endDate, options: [])
-        let compound = NSCompoundPredicate(andPredicateWithSubpredicates: [activityPredicate, datePredicate])
-        let descriptor = HKSampleQueryDescriptor(
-            predicates: [.workout(compound)],
-            sortDescriptors: [],
-            limit: nil
-        )
-        return (try? await descriptor.result(for: healthStore)) ?? []
+        return try await queryWorkouts(activityPredicate, startDate, endDate)
     }
 }
 

@@ -6,6 +6,11 @@ import Foundation
 final class RefreshCoordinator<Configuration: Equatable> {
     private var active: (id: UUID, configuration: Configuration, task: Task<Bool, Never>)?
 
+    func cancel() {
+        active?.task.cancel()
+        active = nil
+    }
+
     func run(
         configuration: Configuration,
         operation: @escaping @MainActor () async -> Void

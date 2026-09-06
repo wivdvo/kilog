@@ -118,79 +118,104 @@ struct HomeView: View {
     }
     
     // MARK: Body
-    
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    HStack(alignment: .center) {
-                        Text("kilog")
-                            .font(.largeTitle)
-                            .bold()
-                        Spacer()
-                        if showActivityPicker {
-                            Picker("Activity", selection: $selectedActivity) {
-                                ForEach(ActivityMode.allCases, id: \.self) { mode in
-                                    Text(mode.displayName).tag(mode)
-                                }
+
+    // The main scrolling content, shown once the first load has completed (or
+    // when Health access hasn't been granted yet).
+    private var contentScrollView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .center) {
+                    Text("kilog")
+                        .font(.largeTitle)
+                        .bold()
+                    Spacer()
+                    if showActivityPicker {
+                        Picker("Activity", selection: $selectedActivity) {
+                            ForEach(ActivityMode.allCases, id: \.self) { mode in
+                                Text(mode.displayName).tag(mode)
                             }
-                            .pickerStyle(.segmented)
-                            .fixedSize()
                         }
-                        if let race = raceManager.soonestUpcomingRace {
-                            if showActivityPicker { Spacer() }
-                            Text(raceCountdownText(days: raceManager.daysUntil(race)))
-                                .font(.title2)
-                                .foregroundStyle(.secondary)
-                        }
+                        .pickerStyle(.segmented)
+                        .fixedSize()
                     }
-
-                    if healthKitManager.isAuthorized {
-                        // Goal Setting Banner
-                        if shouldShowGoalBanner {
-                            GoalBannerView(
-                                hasClosedGoalBanner: $hasClosedGoalBanner,
-                                lastCheckedWeek: $lastCheckedWeek,
-                                selectedTab: $selectedTab,
-                                currentWeekKey: currentWeekKey
-                            )
-                        }
-                        
-                        // Weekly Mileage Chart
-                        WeeklyDistanceChart(
-                            weeklyMileage: displayedWeeklyMileage,
-                            weeklyGoalManager: goalManager,
-                            settingsManager: settingsManager
-                        )
-
-                        // Daily Distance View
-                        DailyDistanceView(
-                            dailyMileage: displayedDailyMileage,
-                            dayTypeManager: dayTypeManager,
-                            settingsManager: settingsManager,
-                            activity: activity,
-                            autoTypes: autoTypes
-                        )
-                        .padding()
-                        .background(Color(white: 0.18))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                    } else {
-                        HealthAccessPrompt(healthKitManager: healthKitManager)
+                    if let race = raceManager.soonestUpcomingRace {
+                        if showActivityPicker { Spacer() }
+                        Text(raceCountdownText(days: raceManager.daysUntil(race)))
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
                     }
                 }
-                .padding()
+
+                if healthKitManager.isAuthorized {
+                    if healthKitManager.refreshError != nil || healthKitManager.authorizationError != nil {
+                        HStack {
+                            Text("Couldn’t update Health data. Showing the last loaded distances.")
+                                .font(.footnote)
+                            Button("Retry") { Task { await healthKitManager.activate() } }
+                        }
+                        .foregroundStyle(.secondary)
+                    }
+                    // Goal Setting Banner
+                    if shouldShowGoalBanner {
+                        GoalBannerView(
+                            hasClosedGoalBanner: $hasClosedGoalBanner,
+                            lastCheckedWeek: $lastCheckedWeek,
+                            selectedTab: $selectedTab,
+                            currentWeekKey: currentWeekKey
+                        )
+                    }
+
+                    // Weekly Mileage Chart
+                    WeeklyDistanceChart(
+                        weeklyMileage: displayedWeeklyMileage,
+                        weeklyGoalManager: goalManager,
+                        settingsManager: settingsManager
+                    )
+
+                    // Daily Distance View
+                    DailyDistanceView(
+                        dailyMileage: displayedDailyMileage,
+                        dayTypeManager: dayTypeManager,
+                        settingsManager: settingsManager,
+                        activity: activity,
+                        autoTypes: autoTypes
+                    )
+                    .padding()
+                    .background(Color(white: 0.18))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                } else {
+                    HealthAccessPrompt(healthKitManager: healthKitManager)
+                }
+            }
+            .padding()
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if healthKitManager.accessState == .checking ||
+                    (healthKitManager.isAuthorized && !healthKitManager.hasLoadedOnce &&
+                     healthKitManager.refreshError == nil) {
+                    StartupLoadingView()
+                } else if !healthKitManager.hasLoadedOnce &&
+                            (healthKitManager.accessState == .failed ||
+                             healthKitManager.accessState == .unavailable ||
+                             healthKitManager.refreshError != nil) {
+                    ContentUnavailableView {
+                        Label("Health data unavailable", systemImage: "heart.slash")
+                    } description: {
+                        Text("Your data could not be loaded. Unlock your iPhone and try again.")
+                    } actions: {
+                        Button("Try Again") { Task { await healthKitManager.activate() } }
+                    }
+                } else {
+                    contentScrollView
+                }
             }
             .background(Color(white: 0.12))
             .navigationTitle("")
             .toolbarTitleDisplayMode(.inline)
-            .task {
-                if HKHealthStore.isHealthDataAvailable() {
-                    if await healthKitManager.requestAuthorization() {
-                        weeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.weeklyMileage)
-                        cyclingWeeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.cyclingWeeklyMileage)
-                    }
-                }
-            }
             // Re-show the banner when a new week begins (a week the user hasn't
             // already dismissed the banner for). Runs on appear and on each week
             // change — not during body evaluation, where mutating state is unsafe.
@@ -452,6 +477,12 @@ private struct HealthAccessPrompt: View {
                     .padding()
                     .background(Color.blue)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .disabled(healthKitManager.isRequestingAuthorization)
+            if let error = healthKitManager.authorizationError {
+                Text(error.localizedDescription)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(30)
