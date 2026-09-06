@@ -48,11 +48,6 @@ final class kilogUITests: XCTestCase {
 
         let goalsTab = app.tabBars.buttons["Goals"]
         XCTAssertTrue(goalsTab.waitForExistence(timeout: 10))
-        // The splash isn't exposed in the accessibility hierarchy, while the
-        // obscured tab bar is. Allow its existing five-second timeout and fade.
-        let splashFinished = expectation(description: "Launch splash timeout and fade")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { splashFinished.fulfill() }
-        wait(for: [splashFinished], timeout: 7)
         goalsTab.tap()
         XCTAssertTrue(goalsTab.wait(for: \.isSelected, toEqual: true, timeout: 5))
 
@@ -68,6 +63,9 @@ final class kilogUITests: XCTestCase {
             field.tap()
             let value = field.value as? String ?? ""
             if value != "Goal" {
+                // Right-aligned fields can place the caret before existing digits
+                // on a center tap. Move to the end before deleting the old value.
+                field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
                 field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value.count))
             }
             if !text.isEmpty { field.typeText(text) }
@@ -88,6 +86,22 @@ final class kilogUITests: XCTestCase {
         replace(second, with: secondOriginal == "Goal" ? "" : secondOriginal)
         first.tap()
         app.tabBars.buttons["Races"].tap()
+    }
+
+    @MainActor
+    func testReturningFromBackgroundKeepsSelectedTabUsable() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let goals = app.tabBars.buttons["Goals"]
+        XCTAssertTrue(goals.waitForExistence(timeout: 10))
+        goals.tap()
+        XCTAssertTrue(goals.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(goals.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        app.tabBars.buttons["Overview"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Overview"].isSelected)
+        XCTAssertFalse(app.buttons["Allow"].exists)
     }
 
     @MainActor

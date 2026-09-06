@@ -1,17 +1,14 @@
 {
   "images" : [
     {
-      "filename" : "kilog_glass.png",
       "idiom" : "universal",
       "scale" : "1x"
     },
     {
-      "filename" : "kilog_glass 1.png",
       "idiom" : "universal",
       "scale" : "2x"
     },
     {
-      "filename" : "kilog_glass 2.png",
       "idiom" : "universal",
       "scale" : "3x"
     }
