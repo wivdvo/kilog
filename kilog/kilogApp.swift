@@ -19,32 +19,21 @@ struct kilogApp: App {
     @State private var cloudSyncManager = CloudSyncManager()
     @Environment(\.scenePhase) private var scenePhase
 
-    // Full-screen boot splash shown on cold launch until the first HealthKit
-    // load finishes (or a hard timeout), with a minimum on-screen time so it's
-    // actually perceptible rather than a sub-100ms flash.
-    @State private var isBooting = true
+    @State private var unlockRevision = 0
 
-    /// Keeps the splash up until data is ready, then fades it out. Never hangs:
-    /// bails after 5s, and skips the wait entirely if HealthKit is unavailable.
-    private func runBootSplash() async {
-        let start = Date()
-        if HKHealthStore.isHealthDataAvailable() {
-            let deadline = start.addingTimeInterval(5)
-            while !healthKitManager.hasLoadedOnce && Date() < deadline {
-                do { try await Task.sleep(for: .milliseconds(50)) }
-                catch { return }
-            }
-        }
-        let minimum = 0.8
-        let elapsed = Date().timeIntervalSince(start)
-        if elapsed < minimum {
-            do { try await Task.sleep(for: .seconds(minimum - elapsed)) }
-            catch { return }
-        }
-        guard !Task.isCancelled else { return }
-        withAnimation(.easeOut(duration: 0.35)) {
-            isBooting = false
-        }
+    private struct ForegroundRequest: Equatable {
+        let active: Bool
+        let activities: [Bool]
+        let unlockRevision: Int
+    }
+
+    private var foregroundRequest: ForegroundRequest {
+        ForegroundRequest(
+            active: scenePhase == .active,
+            activities: [settingsManager.includeRunning, settingsManager.includeCycling,
+                         settingsManager.includeHiking, settingsManager.includeWalking],
+            unlockRevision: unlockRevision
+        )
     }
 
     // Re-assess completed weeks for both activities against their own mileage.
@@ -55,70 +44,37 @@ struct kilogApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ZStack {
-                MainTabView(
-                    healthKitManager: healthKitManager,
-                    dayTypeManager: dayTypeManager,
-                    weeklyGoalManager: weeklyGoalManager,
-                    cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
-                    settingsManager: settingsManager,
-                    raceManager: raceManager
-                )
-
-                if isBooting {
-                    BootLoadingView()
-                        .transition(.opacity)
-                        .zIndex(1)
-                }
-            }
-            .task { await runBootSplash() }
+            MainTabView(
+                healthKitManager: healthKitManager,
+                dayTypeManager: dayTypeManager,
+                weeklyGoalManager: weeklyGoalManager,
+                cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
+                settingsManager: settingsManager,
+                raceManager: raceManager
+            )
             .preferredColorScheme(.dark)
-            .onChange(of: settingsManager.includeHiking) { _, newValue in
-                healthKitManager.includeHiking = newValue
-                Task {
-                    if await healthKitManager.refreshData() {
-                        assessGoals()
-                    }
-                }
-            }
-            .onChange(of: settingsManager.includeWalking) { _, newValue in
-                healthKitManager.includeWalking = newValue
-                Task {
-                    if await healthKitManager.refreshData() {
-                        assessGoals()
-                    }
-                }
-            }
-            .onChange(of: settingsManager.includeRunning) { _, newValue in
-                healthKitManager.includeRunning = newValue
-                Task {
-                    if await healthKitManager.refreshData() {
-                        assessGoals()
-                    }
-                }
-            }
-            .onChange(of: settingsManager.includeCycling) { _, newValue in
-                healthKitManager.includeCycling = newValue
-                Task {
-                    if await healthKitManager.refreshData() {
-                        assessGoals()
-                    }
-                }
+            .onChange(of: healthKitManager.refreshRevision) { _, _ in
+                assessGoals()
             }
             .onChange(of: scenePhase) { _, newPhase in
-                if newPhase == .active {
-                    cloudSyncManager.synchronize()
-                    if healthKitManager.isAuthorized {
-                        Task {
-                            if await healthKitManager.refreshData() {
-                                assessGoals()
-                            }
-                        }
-                    }
-                }
                 if newPhase == .background {
+                    healthKitManager.enterBackground()
                     cloudSyncManager.synchronize()
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(
+                for: UIApplication.protectedDataDidBecomeAvailableNotification
+            )) { _ in
+                unlockRevision += 1
+            }
+            .task(id: foregroundRequest) {
+                guard scenePhase == .active else { return }
+                healthKitManager.includeRunning = settingsManager.includeRunning
+                healthKitManager.includeCycling = settingsManager.includeCycling
+                healthKitManager.includeHiking = settingsManager.includeHiking
+                healthKitManager.includeWalking = settingsManager.includeWalking
+                cloudSyncManager.synchronize()
+                await healthKitManager.activate()
             }
             .task {
                 healthKitManager.includeRunning = settingsManager.includeRunning
@@ -137,17 +93,46 @@ struct kilogApp: App {
     }
 }
 
-// MARK: - Boot Loading Screen
+// MARK: - Loading Spinner
 
-/// Full-screen launch splash: a centered spinner over the app's dark
-/// background. Shown by `kilogApp` while the first data load runs.
-private struct BootLoadingView: View {
+/// Crisp, vector-drawn loading spinner that stays sharp at any size, unlike the
+/// stock `ProgressView` activity indicator. Used by `HomeView`'s inline loading
+/// state while the first HealthKit load runs.
+struct BootSpinner: View {
+    @State private var spinning = false
+
+    var body: some View {
+        Circle()
+            .trim(from: 0, to: 0.75)
+            .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            .frame(width: 32, height: 32)
+            .rotationEffect(.degrees(spinning ? 360 : 0))
+            .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spinning)
+            .onAppear { spinning = true }
+    }
+}
+
+
+// Keep fast startup transitions completely gray. The task is cancelled when
+// loading finishes, so a delayed spinner cannot appear over loaded content.
+struct StartupLoadingView: View {
+    @State private var showSpinner = false
+
     var body: some View {
         ZStack {
-            Color(white: 0.12).ignoresSafeArea()
-            ProgressView()
-                .controlSize(.large)
-                .tint(.white)
+            Color(white: 0.12)
+            if showSpinner {
+                BootSpinner()
+                    .accessibilityLabel("Loading Health data")
+                    .accessibilityIdentifier("startupSpinner")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityIdentifier("startupLoading")
+        .task {
+            do { try await Task.sleep(for: .milliseconds(300)) }
+            catch { return }
+            showSpinner = true
         }
     }
 }
