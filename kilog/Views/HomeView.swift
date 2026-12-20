@@ -22,7 +22,7 @@ struct HomeView: View {
     var cyclingWeeklyGoalManager: WeeklyGoalManager
     var settingsManager: SettingsManager
     var raceManager: RaceManager
-    @Binding var selectedTab: Int
+    @Binding var selectedTab: AppTab
     @AppStorage("hasClosedGoalBanner") private var hasClosedGoalBanner = false
     @AppStorage("lastCheckedWeek") private var lastCheckedWeek = ""
     // Persisted so the app reopens on whichever activity was last shown.
@@ -180,9 +180,7 @@ struct HomeView: View {
                         activity: activity,
                         autoTypes: autoTypes
                     )
-                    .padding()
-                    .background(Color(white: 0.18))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .glassCard()
                 } else {
                     HealthAccessPrompt(healthKitManager: healthKitManager)
                 }
@@ -213,7 +211,7 @@ struct HomeView: View {
                     contentScrollView
                 }
             }
-            .background(Color(white: 0.12))
+            .appBackground()
             .navigationTitle("")
             .toolbarTitleDisplayMode(.inline)
             // Re-show the banner when a new week begins (a week the user hasn't
@@ -330,9 +328,7 @@ private struct WeeklyDistanceChart: View {
                 }
             }
         }
-        .padding()
-        .background(Color(white: 0.18))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .glassCard()
     }
 }
 
@@ -382,8 +378,7 @@ private struct WeekSelectionInfo: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
-        .background(Color(white: 0.22))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .insetPanel()
         .animation(.smooth(duration: 0.25), value: week.id)
     }
 }
@@ -393,7 +388,7 @@ private struct WeekSelectionInfo: View {
 struct GoalBannerView: View {
     @Binding var hasClosedGoalBanner: Bool
     @Binding var lastCheckedWeek: String
-    @Binding var selectedTab: Int
+    @Binding var selectedTab: AppTab
     let currentWeekKey: String
     
     var body: some View {
@@ -410,19 +405,14 @@ struct GoalBannerView: View {
             Spacer()
             
             Button {
-                selectedTab = 1
+                selectedTab = .goals
             } label: {
                 Text("Set Goal")
                     .font(.subheadline)
                     .fontWeight(.semibold)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(.tint)
-                    .clipShape(Capsule())
             }
-            .buttonStyle(.plain)
-            
+            .buttonStyle(.glassProminent)
+
             Button {
                 withAnimation {
                     hasClosedGoalBanner = true
@@ -435,13 +425,7 @@ struct GoalBannerView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding()
-        .background(Color.gray.opacity(0.1))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(.tint.opacity(0.3), lineWidth: 1)
-        )
+        .glassCard()
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 }
@@ -472,12 +456,11 @@ private struct HealthAccessPrompt: View {
             }) {
                 Text("Grant Access")
                     .font(.headline)
-                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color.blue)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .padding(.vertical, 6)
             }
+            .buttonStyle(.glassProminent)
+            .controlSize(.large)
             .disabled(healthKitManager.isRequestingAuthorization)
             if let error = healthKitManager.authorizationError {
                 Text(error.localizedDescription)

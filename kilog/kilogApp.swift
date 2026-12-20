@@ -10,7 +10,8 @@ import HealthKit
 
 @main
 struct kilogApp: App {
-    @State private var healthKitManager = HealthKitManager()
+    @State private var healthKitManager: HealthKitManager
+    @State private var historyStore: HistoryStore
     @State private var dayTypeManager = DayTypeManager()
     @State private var weeklyGoalManager = WeeklyGoalManager()
     @State private var cyclingWeeklyGoalManager = WeeklyGoalManager(namespace: "bike")
@@ -20,6 +21,18 @@ struct kilogApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var unlockRevision = 0
+
+    init() {
+        #if DEBUG
+        if DemoHealthData.isEnabled {
+            _healthKitManager = State(initialValue: DemoHealthData.healthKitManager())
+            _historyStore = State(initialValue: DemoHealthData.historyStore())
+            return
+        }
+        #endif
+        _healthKitManager = State(initialValue: HealthKitManager())
+        _historyStore = State(initialValue: HistoryStore())
+    }
 
     private struct ForegroundRequest: Equatable {
         let active: Bool
@@ -46,6 +59,7 @@ struct kilogApp: App {
         WindowGroup {
             MainTabView(
                 healthKitManager: healthKitManager,
+                historyStore: historyStore,
                 dayTypeManager: dayTypeManager,
                 weeklyGoalManager: weeklyGoalManager,
                 cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
@@ -59,6 +73,7 @@ struct kilogApp: App {
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .background {
                     healthKitManager.enterBackground()
+                    historyStore.cancel()
                     cloudSyncManager.synchronize()
                 }
             }
@@ -113,14 +128,14 @@ struct BootSpinner: View {
 }
 
 
-// Keep fast startup transitions completely gray. The task is cancelled when
-// loading finishes, so a delayed spinner cannot appear over loaded content.
+// Keep fast startup transitions on the plain background. The task is cancelled
+// when loading finishes, so a delayed spinner cannot appear over loaded content.
 struct StartupLoadingView: View {
     @State private var showSpinner = false
 
     var body: some View {
         ZStack {
-            Color(white: 0.12)
+            AppBackground()
             if showSpinner {
                 BootSpinner()
                     .accessibilityLabel("Loading Health data")

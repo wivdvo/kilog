@@ -199,6 +199,28 @@ struct StartupTests {
         #expect(manager.hasLoadedOnce)
     }
 
+    @Test func recentWorkoutsCoverOnlyTheOverviewWindow() async {
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        let monday = calendar.dateInterval(of: .weekOfYear, for: Date())!.start
+        let windowStart = calendar.date(byAdding: .day, value: -105, to: monday)!
+        let inside = workout()
+        // Overlaps the window but starts before it, so it belongs to History.
+        let straddling = HKWorkout(activityType: .running, start: windowStart.addingTimeInterval(-1800),
+                                   end: windowStart.addingTimeInterval(1800), duration: 3600,
+                                   totalEnergyBurned: nil,
+                                   totalDistance: HKQuantity(unit: .meter(), doubleValue: 8000), metadata: nil)
+        let manager = HealthKitManager(
+            healthAvailable: { true }, authorizationStatus: { .unnecessary },
+            queryWorkouts: { _, _, _ in [inside, straddling] })
+        manager.includeCycling = false
+        await manager.activate()
+        #expect(manager.windowStart == windowStart)
+        #expect(manager.recentWorkouts[.run]?.map(\.id) == [inside.uuid])
+        #expect(manager.recentWorkouts[.run]?.first?.distanceKm == 12)
+        #expect(manager.recentWorkouts[.bike] == nil)
+    }
+
     @Test func transientColdLoadFailureRetriesAndRecovers() async {
         var calls = 0
         let sample = workout()

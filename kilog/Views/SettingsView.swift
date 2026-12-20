@@ -75,7 +75,7 @@ struct SettingsView: View {
                             Text("km")
                                 .foregroundStyle(.secondary)
                         }
-                        .listRowBackground(Color(white: 0.18))
+                        .listRowBackground(Color.cardFill)
                     }
 
                     if settingsManager.includeCycling {
@@ -91,7 +91,7 @@ struct SettingsView: View {
                             Text("km")
                                 .foregroundStyle(.secondary)
                         }
-                        .listRowBackground(Color(white: 0.18))
+                        .listRowBackground(Color.cardFill)
                     }
 
                     if settingsManager.includeRunning {
@@ -99,7 +99,7 @@ struct SettingsView: View {
                             settingsManager.includeCycling ? "Running Streak Uses Default" : "Streak Uses Default Goal",
                             isOn: streakDefaultOnlyBinding
                         )
-                        .listRowBackground(Color(white: 0.18))
+                        .listRowBackground(Color.cardFill)
                     }
 
                     if settingsManager.includeCycling {
@@ -107,7 +107,7 @@ struct SettingsView: View {
                             settingsManager.includeRunning ? "Cycling Streak Uses Default" : "Streak Uses Default Goal",
                             isOn: cyclingStreakDefaultOnlyBinding
                         )
-                        .listRowBackground(Color(white: 0.18))
+                        .listRowBackground(Color.cardFill)
                     }
                 } header: {
                     Text("Default Weekly Goal")
@@ -117,7 +117,7 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Hide Met Goal Markers", isOn: $settingsManager.hideGoalMarkersWhenMet)
-                        .listRowBackground(Color(white: 0.18))
+                        .listRowBackground(Color.cardFill)
                 } header: {
                     Text("Display")
                 } footer: {
@@ -126,9 +126,9 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Running", isOn: $settingsManager.includeRunning)
-                        .listRowBackground(Color(white: 0.18))
+                        .listRowBackground(Color.cardFill)
                     Toggle("Cycling", isOn: $settingsManager.includeCycling)
-                        .listRowBackground(Color(white: 0.18))
+                        .listRowBackground(Color.cardFill)
                 } header: {
                     Text("Activities")
                 } footer: {
@@ -137,10 +137,10 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Include Hiking", isOn: $settingsManager.includeHiking)
-                        .listRowBackground(Color(white: 0.18))
+                        .listRowBackground(Color.cardFill)
                         .disabled(!settingsManager.includeRunning)
                     Toggle("Include Walking", isOn: $settingsManager.includeWalking)
-                        .listRowBackground(Color(white: 0.18))
+                        .listRowBackground(Color.cardFill)
                         .disabled(!settingsManager.includeRunning)
                 } header: {
                     Text("Data Sources")
@@ -152,7 +152,7 @@ struct SettingsView: View {
                     Button(showCopiedConfirmation ? "Copied!" : "Copy Weekly Summary") {
                         copyWeeklySummary()
                     }
-                    .listRowBackground(Color(white: 0.18))
+                    .listRowBackground(Color.cardFill)
                 } header: {
                     Text("Export")
                 } footer: {
@@ -162,7 +162,7 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .scrollContentBackground(.hidden)
-            .background(Color(white: 0.12).ignoresSafeArea())
+            .appBackground()
             .scrollDismissesKeyboard(.interactively)
         }
     }

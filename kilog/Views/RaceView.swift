@@ -45,7 +45,7 @@ struct RaceView: View {
                     } label: {
                         Label("Pace Calculator", systemImage: "stopwatch")
                     }
-                    .listRowBackground(Color(white: 0.18))
+                    .listRowBackground(Color.cardFill)
                 }
 
                 let upcoming = raceManager.upcomingRaces
@@ -76,7 +76,7 @@ struct RaceView: View {
                                     Label("Delete", systemImage: "trash")
                                 }
                             }
-                            .listRowBackground(Color(white: 0.18))
+                            .listRowBackground(Color.cardFill)
                         }
                     }
                 }
@@ -103,7 +103,7 @@ struct RaceView: View {
                                     Label("Delete", systemImage: "trash")
                                 }
                             }
-                            .listRowBackground(Color(white: 0.18))
+                            .listRowBackground(Color.cardFill)
                         }
                     }
                 }
@@ -111,7 +111,7 @@ struct RaceView: View {
             .scrollContentBackground(.hidden)
             .navigationTitle("Races")
             .navigationBarTitleDisplayMode(.inline)
-            .background(Color(white: 0.12))
+            .appBackground()
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
@@ -335,13 +335,13 @@ struct PaceCalculatorView: View {
                         Text(distance.label).tag(distance)
                     }
                 }
-                .listRowBackground(Color(white: 0.18))
+                .listRowBackground(Color.cardFill)
 
                 Button("Add Custom Distance...") {
                     customDistanceText = ""
                     showingCustomInput = true
                 }
-                .listRowBackground(Color(white: 0.18))
+                .listRowBackground(Color.cardFill)
             }
 
             Section {
@@ -358,8 +358,7 @@ struct PaceCalculatorView: View {
                                     .multilineTextAlignment(.center)
                                     .frame(width: 40)
                                     .padding(8)
-                                    .background(Color(white: 0.22))
-                                    .cornerRadius(8)
+                                    .insetPanel()
                                     .onChange(of: hours) { _, _ in clampField(&hours, max: 999) }
                                 Text(":")
                                     .foregroundStyle(.secondary)
@@ -369,8 +368,7 @@ struct PaceCalculatorView: View {
                                 .multilineTextAlignment(.center)
                                 .frame(width: 40)
                                 .padding(8)
-                                .background(Color(white: 0.22))
-                                .cornerRadius(8)
+                                .insetPanel()
                                 .onChange(of: minutes) { _, _ in clampField(&minutes, max: 59) }
                             Text(":")
                                 .foregroundStyle(.secondary)
@@ -379,8 +377,7 @@ struct PaceCalculatorView: View {
                                 .multilineTextAlignment(.center)
                                 .frame(width: 40)
                                 .padding(8)
-                                .background(Color(white: 0.22))
-                                .cornerRadius(8)
+                                .insetPanel()
                                 .onChange(of: seconds) { _, _ in clampField(&seconds, max: 59) }
                         }
                         if !isReversed {
@@ -417,7 +414,7 @@ struct PaceCalculatorView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .listRowBackground(Color(white: 0.18))
+                .listRowBackground(Color.cardFill)
 
                 Button {
                     pinCurrentResult()
@@ -425,7 +422,7 @@ struct PaceCalculatorView: View {
                     Label("Pin Result", systemImage: "pin")
                 }
                 .disabled(!canPin)
-                .listRowBackground(Color(white: 0.18))
+                .listRowBackground(Color.cardFill)
             }
 
             if !pinnedResults.isEmpty {
@@ -436,7 +433,7 @@ struct PaceCalculatorView: View {
         .navigationTitle("Pace Calculator")
         .navigationBarTitleDisplayMode(.inline)
         .scrollContentBackground(.hidden)
-        .background(Color(white: 0.12))
+        .appBackground()
         .alert("Custom Distance", isPresented: $showingCustomInput) {
             TextField("Distance in km", text: $customDistanceText)
                 .keyboardType(.decimalPad)
@@ -488,7 +485,7 @@ private struct PinnedResultsSection: View {
                         Label("Delete", systemImage: "trash")
                     }
                 }
-                .listRowBackground(Color(white: 0.18))
+                .listRowBackground(Color.cardFill)
             }
         }
     }
@@ -506,15 +503,15 @@ struct AddRaceView: View {
         NavigationStack {
             Form {
                 TextField("Race Name", text: $raceName)
-                    .listRowBackground(Color(white: 0.18))
+                    .listRowBackground(Color.cardFill)
                 
                 DatePicker("Date", selection: $raceDate, in: Date()..., displayedComponents: .date)
-                    .listRowBackground(Color(white: 0.18))
+                    .listRowBackground(Color.cardFill)
             }
             .navigationTitle("Add Race")
             .navigationBarTitleDisplayMode(.inline)
             .scrollContentBackground(.hidden)
-            .background(Color(white: 0.12))
+            .appBackground()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") {
