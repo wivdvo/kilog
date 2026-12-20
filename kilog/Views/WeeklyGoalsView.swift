@@ -63,7 +63,7 @@ struct GoalsView: View {
             // editing state and week rows against the new activity's data.
             .id(activity)
         }
-        .background(Color(white: 0.12))
+        .appBackground()
     }
 }
 
@@ -151,7 +151,7 @@ struct WeeklyGoalsView: View {
                 Text("Set weekly distance goals for each week. Goals will appear as diamonds on your mileage chart.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .listRowBackground(Color(white: 0.18))
+                    .listRowBackground(Color.cardFill)
             }
             
             Section {
@@ -165,7 +165,7 @@ struct WeeklyGoalsView: View {
                         isFutureWeek: week.weekStartDate > Date(),
                         isEditable: isWeekEditable(week)
                     )
-                    .listRowBackground(Color(white: 0.18))
+                    .listRowBackground(Color.cardFill)
                 }
             } header: {
                 HStack {
@@ -179,8 +179,8 @@ struct WeeklyGoalsView: View {
         .navigationTitle("Weekly Goals")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
+        // Transparent, so GoalsView's full-screen gradient runs behind the picker and list.
         .scrollContentBackground(.hidden)
-        .background(Color(white: 0.12))
         .onTapGesture {
             focusedField = nil
         }
@@ -229,7 +229,7 @@ private struct GoalStreakSummary: View {
             .frame(maxWidth: .infinity)
         }
         .padding(.vertical, 8)
-        .listRowBackground(Color(white: 0.18))
+        .listRowBackground(Color.cardFill)
     }
 }
 
@@ -330,7 +330,9 @@ struct WeekGoalRow: View {
                 TextField("Goal", text: goalText)
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.trailing)
-                    .textFieldStyle(.roundedBorder)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .insetPanel()
                     .frame(width: 100)
                     .focused(focusedField, equals: weekKey)
                     .onChange(of: focusedField.wrappedValue) { oldValue, newValue in

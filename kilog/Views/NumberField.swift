@@ -35,7 +35,9 @@ struct NumberField: View {
         TextField(placeholder, text: $text)
             .keyboardType(.numberPad)
             .multilineTextAlignment(.trailing)
-            .textFieldStyle(.roundedBorder)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .insetPanel()
             .focused($isFocused)
             .onAppear { text = Self.string(from: value) }
             .onChange(of: value) { _, newValue in

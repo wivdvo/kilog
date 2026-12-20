@@ -28,6 +28,11 @@ final class HealthKitManager {
     // Cycling equivalent: days that were mostly indoor cycling, auto-classified
     // with the same orange circle used for hikes on the running page.
     var autoIndoorCycleDates: Set<Date> = []
+    // The workouts behind the totals above, kept as summaries so the History
+    // tab can reuse them instead of fetching the same weeks again.
+    var recentWorkouts: [ActivityMode: [WorkoutSummary]] = [:]
+    // First day of the window above; History loads everything before it.
+    var windowStart: Date?
     enum AccessState { case checking, needsRequest, ready, unavailable, failed }
     var accessState: AccessState = .checking
     // HealthKit does not disclose read permission; ready means no request is pending.
@@ -70,7 +75,12 @@ final class HealthKitManager {
         self.authorize = authorize ?? {
             try await store.requestAuthorization(toShare: [], read: read)
         }
-        self.queryWorkouts = queryWorkouts ?? { predicate, start, end in
+        self.queryWorkouts = queryWorkouts ?? Self.workoutQuery(store)
+    }
+
+    /// Queries workouts matching a predicate that overlap `start..<end`.
+    static func workoutQuery(_ store: HKHealthStore) -> (NSPredicate, Date, Date) async throws -> [HKWorkout] {
+        { predicate, start, end in
             let dates = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
             let compound = NSCompoundPredicate(andPredicateWithSubpredicates: [predicate, dates])
             return try await HKSampleQueryDescriptor(
@@ -227,7 +237,7 @@ final class HealthKitManager {
         // This avoids paying their query latency serially.
         let shouldFetchRunning = configuration.includeRunning
         let shouldFetchCycling = configuration.includeCycling
-        let runningPredicate = runningActivityPredicate(
+        let runningPredicate = Self.runningActivityPredicate(
             includeHiking: configuration.includeHiking,
             includeWalking: configuration.includeWalking
         )
@@ -248,6 +258,10 @@ final class HealthKitManager {
 
         let (fetchedRunningWorkouts, fetchedCyclingWorkouts) = try await (runningWorkouts, cyclingWorkouts)
         if Task.isCancelled { return }
+
+        // Range queries also match workouts that started before the window;
+        // those belong to History, so only keep ones starting inside it.
+        var recent: [ActivityMode: [WorkoutSummary]] = [:]
 
         // MARK: Running (+ hiking)
 
@@ -291,6 +305,7 @@ final class HealthKitManager {
             dailyMileage = days
             autoHikeDates = hikeDates
             autoWalkDates = walkDates
+            recent[.run] = fetchedRunningWorkouts.filter { $0.startDate >= windowStart }.map(WorkoutSummary.init)
         } else {
             weeklyMileage = []
             dailyMileage = []
@@ -332,11 +347,15 @@ final class HealthKitManager {
             cyclingWeeklyMileage = weeks
             cyclingDailyMileage = days
             autoIndoorCycleDates = indoorDates
+            recent[.bike] = fetchedCyclingWorkouts.filter { $0.startDate >= windowStart }.map(WorkoutSummary.init)
         } else {
             cyclingWeeklyMileage = []
             cyclingDailyMileage = []
             autoIndoorCycleDates = []
         }
+
+        recentWorkouts = recent
+        self.windowStart = windowStart
     }
 
     // MARK: Private Helpers
@@ -389,7 +408,7 @@ final class HealthKitManager {
     }
 
     /// Predicate matching running workouts, plus hiking and/or walking when enabled.
-    private func runningActivityPredicate(includeHiking: Bool, includeWalking: Bool) -> NSPredicate {
+    static func runningActivityPredicate(includeHiking: Bool, includeWalking: Bool) -> NSPredicate {
         // Predicate for running workouts (includes outdoor, treadmill, and trail)
         var predicates = [HKQuery.predicateForWorkouts(with: .running)]
 
