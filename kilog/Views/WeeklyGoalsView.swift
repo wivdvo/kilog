@@ -77,6 +77,7 @@ struct WeeklyGoalsView: View {
     @State private var allWeeksForGoalSetting: [GoalWeek] = []
     @FocusState private var focusedField: String?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     
     private var calendar: Calendar {
         var cal = Calendar.current
@@ -109,21 +110,22 @@ struct WeeklyGoalsView: View {
     private func setupWeeks() {
         var weeks = weeklyMileage
 
-        // Add future weeks (up to 2 weeks ahead from current week)
+        // Add the current week if the data doesn't reach it (not loaded yet, or
+        // loaded last week), and the 2 weeks after it.
         var cal = Calendar.current
         cal.firstWeekday = 2 // Monday
 
         if let currentWeekStart = cal.dateInterval(of: .weekOfYear, for: Date())?.start {
-            let lastExistingStart = weeklyMileage.last?.weekStartDate ?? currentWeekStart
+            let lastExistingStart = weeklyMileage.last?.weekStartDate ?? .distantPast
 
-            for i in 1...2 {
-                guard let futureStart = cal.date(byAdding: .weekOfYear, value: i, to: currentWeekStart),
-                      let futureEnd = cal.date(byAdding: .day, value: 7, to: futureStart),
-                      futureStart > lastExistingStart else { continue }
+            for i in 0...2 {
+                guard let start = cal.date(byAdding: .weekOfYear, value: i, to: currentWeekStart),
+                      let end = cal.date(byAdding: .day, value: 7, to: start),
+                      start > lastExistingStart else { continue }
 
                 weeks.append(WeeklyMileage(
-                    weekStartDate: futureStart,
-                    weekEndDate: futureEnd,
+                    weekStartDate: start,
+                    weekEndDate: end,
                     distanceInKm: 0
                 ))
             }
@@ -199,6 +201,14 @@ struct WeeklyGoalsView: View {
             setupWeeks()
             goalManager.assessCompletedWeeks(weeklyMileage: weeklyMileage)
         }
+        // Follow new data and new weeks while the tab stays open.
+        .onChange(of: weeklyMileage) { setupWeeks() }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active { setupWeeks() }
+        }
+        // Switching Run / Bike or tabs removes the rows before they see the
+        // focus change, so save whatever is still being typed.
+        .onDisappear { saveAllPendingEdits() }
     }
 }
 

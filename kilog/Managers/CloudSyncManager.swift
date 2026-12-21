@@ -16,8 +16,8 @@ import Foundation
 ///
 /// Merges favour keeping data over losing it: dictionaries and collections are
 /// unioned (cloud wins on a per-entry conflict), scalars take the cloud value
-/// when present. This means a deletion on one device may be resurrected by
-/// another, which is an acceptable trade-off for a personal running log.
+/// when present. A union would undo deletions, so those are synced as data:
+/// removed goals are stored as 0, and deleted races are listed by id.
 @MainActor
 final class CloudSyncManager {
     static let store = NSUbiquitousKeyValueStore.default
@@ -30,6 +30,7 @@ final class CloudSyncManager {
     private let completedWeeksDefaultOnlyKey = "completedWeeksDefaultOnly"
     private let completedWeeksEffectiveKey = "completedWeeksEffective"
     private let defaultGoalKey = "defaultWeeklyGoal"
+    private let defaultGoalHistoryKey = "defaultGoalHistory"
     private let streakModeKey = "streakUsesDefaultGoalOnly"
     // Cycling goals live under their own namespaced keys.
     private let cyclingWeeklyGoalsKey = "weeklyGoals_bike"
@@ -37,8 +38,10 @@ final class CloudSyncManager {
     private let cyclingCompletedWeeksDefaultOnlyKey = "completedWeeksDefaultOnly_bike"
     private let cyclingCompletedWeeksEffectiveKey = "completedWeeksEffective_bike"
     private let cyclingDefaultGoalKey = "defaultWeeklyGoal_bike"
+    private let cyclingDefaultGoalHistoryKey = "defaultGoalHistory_bike"
     private let cyclingStreakModeKey = "streakUsesDefaultGoalOnly_bike"
     private let racesKey = "races_v1"
+    private let deletedRacesKey = "deletedRaces_v1"
     private let settingKeys = [
         "settings_includeRunning",
         "settings_includeCycling",
@@ -106,6 +109,7 @@ final class CloudSyncManager {
             mergeStringSet(key: completedWeeksDefaultOnlyKey),
             mergeStringSet(key: completedWeeksEffectiveKey),
             mergeScalar(key: defaultGoalKey),
+            mergeDictionary(key: defaultGoalHistoryKey),
             mergeScalar(key: streakModeKey)
         ].contains(true)
         let cyclingGoalsChanged = [
@@ -114,8 +118,11 @@ final class CloudSyncManager {
             mergeStringSet(key: cyclingCompletedWeeksDefaultOnlyKey),
             mergeStringSet(key: cyclingCompletedWeeksEffectiveKey),
             mergeScalar(key: cyclingDefaultGoalKey),
+            mergeDictionary(key: cyclingDefaultGoalHistoryKey),
             mergeScalar(key: cyclingStreakModeKey)
         ].contains(true)
+        // Deletions first: merging the races relies on the complete list.
+        mergeStringSet(key: deletedRacesKey)
         let racesChanged = mergeRaces(key: racesKey)
         let settingsChanged = settingKeys.map { mergeScalar(key: $0) }.contains(true)
 
@@ -174,7 +181,7 @@ final class CloudSyncManager {
         return local != merged
     }
 
-    /// Merge encoded races by `id`, cloud entries winning on conflict.
+    /// Merge encoded races by `id`, leaving out deleted ones.
     @discardableResult
     private func mergeRaces(key: String) -> Bool {
         let decoder = JSONDecoder()
@@ -184,10 +191,8 @@ final class CloudSyncManager {
             .flatMap { try? decoder.decode([Race].self, from: $0) } ?? []
         guard !local.isEmpty || !cloud.isEmpty else { return false }
 
-        var byId: [UUID: Race] = [:]
-        for race in local { byId[race.id] = race }
-        for race in cloud { byId[race.id] = race }
-        let merged = Array(byId.values).sorted { $0.date < $1.date }
+        let deleted = Set(UserDefaults.standard.stringArray(forKey: deletedRacesKey) ?? [])
+        let merged = Self.mergedRaces(local: local, cloud: cloud, deleted: deleted)
 
         let localChanged = local != merged
         let cloudChanged = cloud != merged
@@ -201,6 +206,16 @@ final class CloudSyncManager {
             }
         }
         return localChanged
+    }
+
+    /// Union by `id`, cloud entries winning on conflict, without deleted races.
+    static func mergedRaces(local: [Race], cloud: [Race], deleted: Set<String>) -> [Race] {
+        var byId: [UUID: Race] = [:]
+        for race in local { byId[race.id] = race }
+        for race in cloud { byId[race.id] = race }
+        return byId.values
+            .filter { !deleted.contains($0.id.uuidString) }
+            .sorted { $0.date < $1.date }
     }
 
     /// For a scalar value, take the cloud value if present, otherwise push the

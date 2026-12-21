@@ -34,6 +34,8 @@ final class HistoryStore {
     var heartRateAccess: HeartRateAccess = .unknown
     var isLoading = false
     var error: Error?
+    // Kept apart from `error`, which is about loading workouts.
+    var heartRateAccessError: Error?
 
     @ObservationIgnored private var loadedConfiguration: HistoryConfiguration?
     @ObservationIgnored private let coordinator = RefreshCoordinator<HistoryConfiguration>()
@@ -93,7 +95,11 @@ final class HistoryStore {
     /// Loads every workout starting before `configuration.end`, one query per
     /// activity. Repeating a loaded configuration does nothing.
     func load(_ configuration: HistoryConfiguration) async {
-        guard configuration != loadedConfiguration else { return }
+        guard configuration != loadedConfiguration else {
+            // These workouts are loaded, so an error from another configuration no longer applies.
+            error = nil
+            return
+        }
         _ = await coordinator.run(configuration: configuration) {
             self.isLoading = true
             do {
@@ -154,8 +160,9 @@ final class HistoryStore {
             // Anything checked before access was granted read as empty.
             heartRateChecked = []
             heartRateAccess = .ready
+            heartRateAccessError = nil
         } catch {
-            self.error = error
+            heartRateAccessError = error
         }
     }
 
