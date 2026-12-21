@@ -41,7 +41,7 @@ struct StreakTreeTests {
             #expect(tree.length(of: branch) > 0)
             let start = branch.points[0]
             let grown = ([StreakTree.trunk] + StreakTree.branches).filter { $0.firstWeek < branch.firstWeek }
-            let nearest = grown.flatMap { limb in
+            let nearest: Double = grown.flatMap { limb in
                 (0...50).map { limb.point(at: tree.length(of: limb) * Double($0) / 50) }
             }.map { hypot($0.x - start.x, $0.y - start.y) }.min() ?? .infinity
             #expect(nearest < 20)
