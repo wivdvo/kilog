@@ -255,20 +255,16 @@ struct PaceCalculatorView: View {
         isReversed ? "--:-- /km" : "--:--:--"
     }
 
+    // The typed time or pace. Hours only exist when entering a time.
+    private var inputSeconds: Double {
+        PaceCalculator.seconds(hours: isReversed ? hours : "", minutes: minutes, seconds: seconds)
+    }
+
     private var inputDescription: String {
         if isReversed {
-            let h = Int(hours) ?? 0
-            let m = Int(minutes) ?? 0
-            let s = Int(seconds) ?? 0
-            if h > 0 {
-                return String(format: "%d:%02d:%02d", h, m, s)
-            } else {
-                return String(format: "%d:%02d", m, s)
-            }
+            return PaceCalculator.format(inputSeconds)
         } else {
-            let m = Int(minutes) ?? 0
-            let s = Int(seconds) ?? 0
-            return String(format: "%d:%02d /km", m, s)
+            return PaceCalculator.format(inputSeconds) + " /km"
         }
     }
 
@@ -289,42 +285,18 @@ struct PaceCalculatorView: View {
         savePinnedResults(results)
     }
 
-    private func clampField(_ value: inout String, max: Int) {
-        let filtered = String(value.prefix(3)).filter { $0.isNumber }
-        if let num = Int(filtered), num > max {
-            value = String(max)
-        } else {
-            value = filtered
-        }
+    // Keeps up to three digits. Values above 59 are kept as typed and carry
+    // over, so 90 minutes counts as 1:30:00.
+    private func limitToDigits(_ value: inout String) {
+        value = String(value.prefix(3)).filter { $0.isNumber }
     }
 
     private var resultText: String {
+        guard inputSeconds > 0 else { return placeholderText }
         let distance = selectedDistance.distanceKm
-
-        if isReversed {
-            let h = min(Int(hours) ?? 0, 999)
-            let m = min(Int(minutes) ?? 0, 59)
-            let s = min(Int(seconds) ?? 0, 59)
-            guard h > 0 || m > 0 || s > 0 else { return placeholderText }
-            let totalInputSeconds = Double(h) * 3600 + Double(m) * 60 + Double(s)
-            let paceSeconds = totalInputSeconds / distance
-            let paceMin = Int(paceSeconds) / 60
-            let paceSec = Int(paceSeconds) % 60
-            return String(format: "%d:%02d /km", paceMin, paceSec)
-        } else {
-            let m = min(Int(minutes) ?? 0, 59)
-            let s = min(Int(seconds) ?? 0, 59)
-            guard m > 0 || s > 0 else { return placeholderText }
-            let totalSeconds = (Double(m) * 60.0 + Double(s)) * distance
-            let hrs = Int(totalSeconds) / 3600
-            let mins = (Int(totalSeconds) % 3600) / 60
-            let secs = Int(totalSeconds) % 60
-            if hrs > 0 {
-                return String(format: "%d:%02d:%02d", hrs, mins, secs)
-            } else {
-                return String(format: "%d:%02d", mins, secs)
-            }
-        }
+        return isReversed
+            ? PaceCalculator.format(inputSeconds / distance) + " /km"
+            : PaceCalculator.format(inputSeconds * distance)
     }
 
     var body: some View {
@@ -359,7 +331,7 @@ struct PaceCalculatorView: View {
                                     .frame(width: 40)
                                     .padding(8)
                                     .insetPanel()
-                                    .onChange(of: hours) { _, _ in clampField(&hours, max: 999) }
+                                    .onChange(of: hours) { _, _ in limitToDigits(&hours) }
                                 Text(":")
                                     .foregroundStyle(.secondary)
                             }
@@ -369,7 +341,7 @@ struct PaceCalculatorView: View {
                                 .frame(width: 40)
                                 .padding(8)
                                 .insetPanel()
-                                .onChange(of: minutes) { _, _ in clampField(&minutes, max: 59) }
+                                .onChange(of: minutes) { _, _ in limitToDigits(&minutes) }
                             Text(":")
                                 .foregroundStyle(.secondary)
                             TextField("sec", text: $seconds)
@@ -378,7 +350,7 @@ struct PaceCalculatorView: View {
                                 .frame(width: 40)
                                 .padding(8)
                                 .insetPanel()
-                                .onChange(of: seconds) { _, _ in clampField(&seconds, max: 59) }
+                                .onChange(of: seconds) { _, _ in limitToDigits(&seconds) }
                         }
                         if !isReversed {
                             Text("/km")
@@ -438,7 +410,7 @@ struct PaceCalculatorView: View {
             TextField("Distance in km", text: $customDistanceText)
                 .keyboardType(.decimalPad)
             Button("Add") {
-                if let km = Double(customDistanceText), km > 0 {
+                if let km = PaceCalculator.distance(from: customDistanceText) {
                     customDistances.append(km)
                     UserDefaults.standard.set(customDistances, forKey: "paceCalculatorCustomDistances")
                     selectedDistance = .custom(km)

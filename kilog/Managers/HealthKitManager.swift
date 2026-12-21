@@ -453,7 +453,7 @@ private let weekRangeFormatter: DateFormatter = {
     return f
 }()
 
-struct WeeklyMileage: Identifiable {
+struct WeeklyMileage: Identifiable, Equatable {
     // Stable identity keyed on the week's Monday. Using the date (rather than a
     // fresh UUID per fetch) lets SwiftUI recognize the same weeks across
     // refreshes, so the chart doesn't replay its entrance animation from zero

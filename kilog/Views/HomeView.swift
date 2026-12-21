@@ -23,8 +23,9 @@ struct HomeView: View {
     var settingsManager: SettingsManager
     var raceManager: RaceManager
     @Binding var selectedTab: AppTab
-    @AppStorage("hasClosedGoalBanner") private var hasClosedGoalBanner = false
-    @AppStorage("lastCheckedWeek") private var lastCheckedWeek = ""
+    // The reminder last dismissed for each activity (see `goalReminderKey`).
+    @AppStorage("dismissedGoalReminder_run") private var dismissedRunReminder = ""
+    @AppStorage("dismissedGoalReminder_bike") private var dismissedBikeReminder = ""
     // Persisted so the app reopens on whichever activity was last shown.
     @AppStorage("selectedActivity") private var selectedActivity: ActivityMode = .run
 
@@ -80,26 +81,32 @@ struct HomeView: View {
         }
     }
     
-    private var currentWeekKey: String {
-        guard let currentWeek = currentWeek else { return "" }
-        return currentWeekKeyFormatter.string(from: currentWeek.weekStartDate)
-    }
-    
     private var isSunday: Bool {
         Calendar.current.component(.weekday, from: Date()) == 1
     }
 
+    /// Identifies the current goal reminder. There is one per week plus a last
+    /// one on Sunday, so a dismissal lasts until the next of those. Nil until
+    /// the week's data has loaded.
+    private var goalReminderKey: String? {
+        guard let currentWeek else { return nil }
+        let week = currentWeekKeyFormatter.string(from: currentWeek.weekStartDate)
+        return isSunday ? week + "_sunday" : week
+    }
+
     private var shouldShowGoalBanner: Bool {
-        guard let currentWeek = currentWeek else { return false }
-        let hasNoGoal = goalManager.getGoal(for: currentWeek.weekStartDate) == nil
+        guard let currentWeek, let goalReminderKey else { return false }
+        return goalManager.getGoal(for: currentWeek.weekStartDate) == nil
+            && goalReminderKey != (activity == .bike ? dismissedBikeReminder : dismissedRunReminder)
+    }
 
-        // Re-show banner on Sunday even if previously dismissed
-        if hasClosedGoalBanner && isSunday && hasNoGoal {
-            return true
+    private func dismissGoalReminder() {
+        guard let goalReminderKey else { return }
+        if activity == .bike {
+            dismissedBikeReminder = goalReminderKey
+        } else {
+            dismissedRunReminder = goalReminderKey
         }
-
-        guard !hasClosedGoalBanner else { return false }
-        return hasNoGoal
     }
     
     // MARK: Helpers
@@ -158,10 +165,8 @@ struct HomeView: View {
                     // Goal Setting Banner
                     if shouldShowGoalBanner {
                         GoalBannerView(
-                            hasClosedGoalBanner: $hasClosedGoalBanner,
-                            lastCheckedWeek: $lastCheckedWeek,
                             selectedTab: $selectedTab,
-                            currentWeekKey: currentWeekKey
+                            onDismiss: dismissGoalReminder
                         )
                     }
 
@@ -214,14 +219,6 @@ struct HomeView: View {
             .appBackground()
             .navigationTitle("")
             .toolbarTitleDisplayMode(.inline)
-            // Re-show the banner when a new week begins (a week the user hasn't
-            // already dismissed the banner for). Runs on appear and on each week
-            // change — not during body evaluation, where mutating state is unsafe.
-            .onChange(of: currentWeekKey, initial: true) { _, newKey in
-                if lastCheckedWeek != newKey {
-                    hasClosedGoalBanner = false
-                }
-            }
         }
     }
 }
@@ -386,10 +383,8 @@ private struct WeekSelectionInfo: View {
 // MARK: - Goal Banner View
 
 struct GoalBannerView: View {
-    @Binding var hasClosedGoalBanner: Bool
-    @Binding var lastCheckedWeek: String
     @Binding var selectedTab: AppTab
-    let currentWeekKey: String
+    let onDismiss: () -> Void
     
     var body: some View {
         HStack(spacing: 12) {
@@ -415,8 +410,7 @@ struct GoalBannerView: View {
 
             Button {
                 withAnimation {
-                    hasClosedGoalBanner = true
-                    lastCheckedWeek = currentWeekKey
+                    onDismiss()
                 }
             } label: {
                 Image(systemName: "xmark.circle.fill")

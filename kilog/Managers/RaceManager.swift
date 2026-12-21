@@ -28,6 +28,8 @@ final class RaceManager {
     private(set) var races: [Race] = []
     
     private let userDefaultsKey = "races_v1"
+    // Ids of deleted races, synced so that no device brings them back.
+    private let deletedRacesKey = "deletedRaces_v1"
     static let maxRaces = 50
     
     init() {
@@ -61,6 +63,9 @@ final class RaceManager {
     
     func removeRace(_ race: Race) {
         races.removeAll { $0.id == race.id }
+        let deleted = (UserDefaults.standard.stringArray(forKey: deletedRacesKey) ?? []) + [race.id.uuidString]
+        UserDefaults.standard.set(deleted, forKey: deletedRacesKey)
+        CloudSyncManager.store.set(deleted, forKey: deletedRacesKey)
         saveToUserDefaults()
     }
     

@@ -291,6 +291,7 @@ struct HistoryView: View {
                         visibleRange: scrollX...scrollX.addingTimeInterval(visibleLength),
                         color: settingsManager.primaryColor,
                         needsHeartRateAccess: card.metric == .heartRate && historyStore.heartRateAccess == .needsRequest,
+                        heartRateAccessFailed: historyStore.heartRateAccessError != nil,
                         requestHeartRateAccess: { Task { await historyStore.requestHeartRateAccess() } },
                         scrollX: $scrollX,
                         selection: $selection
@@ -335,6 +336,7 @@ private struct HistoryMetricCard: View {
     let visibleRange: ClosedRange<Date>
     let color: Color
     let needsHeartRateAccess: Bool
+    let heartRateAccessFailed: Bool
     let requestHeartRateAccess: () -> Void
     @Binding var scrollX: Date
     @Binding var selection: Date?
@@ -406,6 +408,11 @@ private struct HistoryMetricCard: View {
                     Text("Average heart rate needs access to your heart rate data.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
+                    if heartRateAccessFailed {
+                        Text("Couldn’t request access. Please try again.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                     Button("Allow Heart Rate", action: requestHeartRateAccess)
                         .buttonStyle(.glassProminent)
                 }

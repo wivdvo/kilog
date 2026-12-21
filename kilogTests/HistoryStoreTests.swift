@@ -136,6 +136,38 @@ struct HistoryStoreTests {
         // Newest first, so the default (recent) window fills in first.
         #expect(queried == [newer.start, older.start])
     }
+
+    @Test func failedHeartRateRequestIsNotAWorkoutErrorAndCanBeRetried() async {
+        var fail = true
+        let store = HistoryStore(
+            queryWorkouts: { _, _, _ in [] },
+            heartRateAuthorizationStatus: { .shouldRequest },
+            requestHeartRateAuthorization: { if fail { throw Failure.unavailable } })
+        await store.load(config())
+        await store.checkHeartRateAccess()
+        await store.requestHeartRateAccess()
+        #expect(store.error == nil)
+        #expect(store.heartRateAccessError != nil)
+        #expect(store.heartRateAccess == .needsRequest)
+        fail = false
+        await store.requestHeartRateAccess()
+        #expect(store.heartRateAccessError == nil)
+        #expect(store.heartRateAccess == .ready)
+    }
+
+    @Test func returningToLoadedSettingsClearsAnotherSettingsError() async {
+        var fail = false
+        let store = HistoryStore(queryWorkouts: { _, _, _ in
+            if fail { throw Failure.unavailable }
+            return []
+        })
+        await store.load(config(hiking: true))
+        fail = true
+        await store.load(config(hiking: false))
+        #expect(store.error != nil)
+        await store.load(config(hiking: true))
+        #expect(store.error == nil)
+    }
 }
 
 @MainActor
