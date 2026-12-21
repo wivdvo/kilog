@@ -57,7 +57,8 @@ struct GoalsView: View {
 
             WeeklyGoalsView(
                 weeklyMileage: healthKitManager.weeklyMileage(for: activity),
-                goalManager: goalManager
+                goalManager: goalManager,
+                activity: activity
             )
             // Re-mount when the activity changes so the list rebuilds its
             // editing state and week rows against the new activity's data.
@@ -72,6 +73,7 @@ struct GoalsView: View {
 struct WeeklyGoalsView: View {
     let weeklyMileage: [WeeklyMileage]
     var goalManager: WeeklyGoalManager
+    var activity: ActivityMode = .run
     var showDoneButton: Bool = false
     
     @State private var allWeeksForGoalSetting: [GoalWeek] = []
@@ -144,7 +146,7 @@ struct WeeklyGoalsView: View {
     var body: some View {
         List {
             Section {
-                GoalStreakSummary(goalManager: goalManager)
+                GoalStreakSummary(weeklyMileage: weeklyMileage, goalManager: goalManager, activity: activity)
             } header: {
                 Text("Goal Streak (weeks)")
             }
@@ -214,32 +216,39 @@ struct WeeklyGoalsView: View {
 
 // Streaks observe the goal model independently of the list's editing state.
 private struct GoalStreakSummary: View {
+    let weeklyMileage: [WeeklyMileage]
     var goalManager: WeeklyGoalManager
+    let activity: ActivityMode
+
+    private var currentWeek: WeeklyMileage? {
+        let now = Date()
+        return weeklyMileage.last { $0.weekStartDate <= now && now < $0.weekEndDate }
+    }
+
+    private var weekProgress: Double {
+        guard let currentWeek, let goal = goalManager.streakGoal(for: currentWeek.weekStartDate) else { return 0 }
+        return currentWeek.distanceInKm / goal
+    }
 
     var body: some View {
-        HStack(spacing: 16) {
-            VStack(spacing: 4) {
-                Text("\(goalManager.currentStreak)")
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
-                    .foregroundStyle(.orange)
-                Text("Current")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
+        streakView
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.cardFill)
+    }
 
-            VStack(spacing: 4) {
-                Text("\(goalManager.longestStreak)")
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
-                    .foregroundStyle(.orange.opacity(0.7))
-                Text("Longest")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
+    private var streakView: GoalStreakView {
+        #if DEBUG
+        // `-demoStreak 30 -demoLongest 40` shows any streak; add `-shownStreak 29`
+        // to choose where the animation starts.
+        let demo = UserDefaults.standard
+        if demo.object(forKey: "demoStreak") != nil {
+            return GoalStreakView(currentStreak: demo.integer(forKey: "demoStreak"),
+                                  longestStreak: max(demo.integer(forKey: "demoStreak"), demo.integer(forKey: "demoLongest")),
+                                  weekProgress: 0.6, isUpToDate: true, activity: activity)
         }
-        .padding(.vertical, 8)
-        .listRowBackground(Color.cardFill)
+        #endif
+        return GoalStreakView(currentStreak: goalManager.currentStreak, longestStreak: goalManager.longestStreak,
+                              weekProgress: weekProgress, isUpToDate: currentWeek != nil, activity: activity)
     }
 }
 

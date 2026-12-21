@@ -140,7 +140,7 @@ final class WeeklyGoalManager {
     /// The goal used to assess streaks for a given week. Normally the effective
     /// goal, but when `streakUsesDefaultGoalOnly` is set, only the default goal
     /// counts — per-week explicit goals are ignored.
-    private func streakGoal(for date: Date) -> Double? {
+    func streakGoal(for date: Date) -> Double? {
         streakUsesDefaultGoalOnly ? defaultGoal(for: date) : effectiveGoal(for: date)
     }
 
