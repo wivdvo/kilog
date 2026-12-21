@@ -339,7 +339,12 @@ struct TreePainter {
         for (index, flower) in StreakTree.flowers.enumerated() {
             let y = fallen(flower.y, fallProgress(delay: StreakTree.random(index)))
             if growth.fruit > 0 {
-                drawApple(in: context, at: CGPoint(x: flower.x, y: y + 6 * growth.fruit), radius: 8 + 11 * growth.fruit)
+                // A fixed mix of models, tilts and sizes.
+                let model = AppleModel.all[Int(StreakTree.random(index + 431) * Double(AppleModel.all.count))]
+                let tilt = (StreakTree.random(index + 871) - 0.5) * 0.8
+                let scale = 0.93 + StreakTree.random(index + 1213) * 0.16
+                drawApple(model, in: context, at: CGPoint(x: flower.x, y: y + 6 * growth.fruit),
+                          radius: (8 + 11 * growth.fruit) * scale, tilt: tilt)
             }
             if growth.petalSize > 0 {
                 drawFlower(in: context, at: CGPoint(x: flower.x, y: y), turn: Double(index))
@@ -366,35 +371,32 @@ struct TreePainter {
     }
 
     /// Two shoulders with a dip at the stem, narrowing to a notched base.
-    private func drawApple(in context: GraphicsContext, at center: CGPoint, radius: Double) {
-        func at(_ x: Double, _ y: Double) -> CGPoint {
-            CGPoint(x: center.x + x * radius, y: center.y + y * radius)
-        }
+    /// Drawn in units of half the apple's width.
+    private func drawApple(_ model: AppleModel, in context: GraphicsContext, at center: CGPoint, radius: Double, tilt: Double) {
+        var context = context
+        context.translateBy(x: center.x, y: center.y)
+        context.rotate(by: .radians(tilt))
+        context.scaleBy(x: radius * model.width, y: radius * model.height)
+
         var stem = Path()
-        stem.move(to: at(0, -0.55))
-        stem.addQuadCurve(to: at(0.2, -1.25), control: at(0.02, -1))
+        stem.move(to: CGPoint(x: 0, y: -0.55))
+        stem.addQuadCurve(to: CGPoint(x: model.stemLean, y: -1.25), control: CGPoint(x: model.stemLean * 0.1, y: -1))
         context.stroke(stem, with: .color(flatColor ?? TreeColor.stem.color),
-                       style: StrokeStyle(lineWidth: radius * 0.17, lineCap: .round))
+                       style: StrokeStyle(lineWidth: 0.17, lineCap: .round))
 
-        var leaf = Path()
-        Self.addLeaf(at: at(0.08, -0.88), angle: -0.45, length: radius * 0.95, to: &leaf)
-        context.fill(leaf, with: .color(flatColor ?? TreeColor.appleLeaf.color))
+        if model.hasLeaf {
+            var leaf = Path()
+            Self.addLeaf(at: CGPoint(x: 0.08, y: -0.88), angle: -0.45, length: 0.95, to: &leaf)
+            context.fill(leaf, with: .color(flatColor ?? TreeColor.appleLeaf.color))
+        }
 
-        var body = Path()
-        body.move(to: at(0, -0.6))
-        body.addCurve(to: at(1, -0.15), control1: at(0.3, -0.95), control2: at(1, -0.9))
-        body.addCurve(to: at(0.3, 1), control1: at(1, 0.5), control2: at(0.6, 1))
-        body.addCurve(to: at(0, 0.9), control1: at(0.15, 1), control2: at(0.1, 0.9))
-        body.addCurve(to: at(-0.3, 1), control1: at(-0.1, 0.9), control2: at(-0.15, 1))
-        body.addCurve(to: at(-1, -0.15), control1: at(-0.6, 1), control2: at(-1, 0.5))
-        body.addCurve(to: at(0, -0.6), control1: at(-1, -0.9), control2: at(-0.3, -0.95))
-        context.fill(body, with: .color(flatColor ?? TreeColor.apple(ripeness: growth.fruit).color))
-
-        if flatColor == nil {
-            var shine = Path()
-            shine.addEllipse(in: CGRect(x: center.x - radius * 0.64, y: center.y - radius * 0.56,
-                                        width: radius * 0.28, height: radius * 0.52))
-            context.fill(shine, with: .color(.white.opacity(0.4)))
+        if let flatColor {
+            context.fill(AppleModel.outline, with: .color(flatColor))
+        } else {
+            let skin = Gradient(colors: model.skin.map { $0.ripened(growth.fruit).color })
+            context.fill(AppleModel.outline, with: .radialGradient(skin, center: model.patch, startRadius: 0, endRadius: 1.75))
+            let shine = Path(ellipseIn: CGRect(x: -0.62, y: -0.55, width: 0.24, height: 0.5))
+            context.fill(shine, with: .color(.white.opacity(0.38)))
         }
     }
 
@@ -420,6 +422,41 @@ struct TreePainter {
 private extension Path {
     mutating func addCircle(center: CGPoint, radius: Double) {
         addEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+    }
+}
+
+// MARK: - Apples
+
+private struct AppleModel {
+    let width: Double
+    let height: Double
+    let hasLeaf: Bool
+    let stemLean: Double
+    /// Center of the lighter patch, and the skin colors from there outwards.
+    let patch: CGPoint
+    let skin: [TreeColor]
+
+    static let all = [
+        // Deep red, with a leaf.
+        AppleModel(width: 1, height: 1, hasLeaf: true, stemLean: 0.2, patch: CGPoint(x: -0.35, y: -0.5),
+                   skin: [TreeColor(0xEE6A4C), TreeColor(0xD3202F), TreeColor(0x9F1522)]),
+        // Wide and red, with a green side.
+        AppleModel(width: 1.09, height: 0.93, hasLeaf: false, stemLean: -0.16, patch: CGPoint(x: 0.5, y: 0.75),
+                   skin: [TreeColor(0xB9CF4E), TreeColor(0xD8483F), TreeColor(0xBD1C2C)]),
+        // Tall and yellow, with a red blush.
+        AppleModel(width: 0.95, height: 1.05, hasLeaf: false, stemLean: 0.3, patch: CGPoint(x: -0.55, y: -0.1),
+                   skin: [TreeColor(0xE6E36C), TreeColor(0xDD6F58), TreeColor(0xC2303A)])
+    ]
+
+    static let outline = Path { path in
+        func at(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x, y: y) }
+        path.move(to: at(0, -0.6))
+        path.addCurve(to: at(1, -0.15), control1: at(0.3, -0.95), control2: at(1, -0.9))
+        path.addCurve(to: at(0.3, 1), control1: at(1, 0.5), control2: at(0.6, 1))
+        path.addCurve(to: at(0, 0.9), control1: at(0.15, 1), control2: at(0.1, 0.9))
+        path.addCurve(to: at(-0.3, 1), control1: at(-0.1, 0.9), control2: at(-0.15, 1))
+        path.addCurve(to: at(-1, -0.15), control1: at(-0.6, 1), control2: at(-1, 0.5))
+        path.addCurve(to: at(0, -0.6), control1: at(-1, -0.9), control2: at(-0.3, -0.95))
     }
 }
 
@@ -461,12 +498,14 @@ private struct TreeColor {
     static let stem = TreeColor(0x5B3A1E)
     static let appleLeaf = TreeColor(0xA6D36C)
 
-    /// Green to yellow, then quickly to red, so apples never look orange.
-    static func apple(ripeness: Double) -> TreeColor {
+    /// This ripe skin color at an earlier moment: green to yellow, then quickly
+    /// to its own color, so apples never look orange.
+    func ripened(_ ripeness: Double) -> TreeColor {
         let green = TreeColor(0xB9DC5C), yellow = TreeColor(0xDCDC62)
-        let blush = TreeColor(0xD9604C), red = TreeColor(0xD3202F)
         if ripeness < 0.572 { return green.mixed(with: yellow, by: ripeness / 0.572) }
-        if ripeness < 0.714 { return yellow.mixed(with: blush, by: (ripeness - 0.572) / 0.142) }
-        return blush.mixed(with: red, by: (ripeness - 0.714) / 0.286)
+        let share = ripeness < 0.714
+            ? (ripeness - 0.572) / 0.142 * 0.78
+            : 0.78 + (ripeness - 0.714) / 0.286 * 0.22
+        return yellow.mixed(with: self, by: share)
     }
 }
