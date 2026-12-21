@@ -228,6 +228,8 @@ struct PaceCalculatorView: View {
     @State private var hours = ""
     @State private var minutes = ""
     @State private var seconds = ""
+    private enum InputField { case hours, minutes, seconds }
+    @FocusState private var focusedField: InputField?
     // false = pace -> time, true = time -> pace
     @State private var isReversed = false
 
@@ -335,6 +337,7 @@ struct PaceCalculatorView: View {
                                     .frame(width: 40)
                                     .padding(8)
                                     .insetPanel()
+                                    .focused($focusedField, equals: .hours)
                                     .onChange(of: hours) { _, _ in limitToDigits(&hours) }
                                 Text(":")
                                     .foregroundStyle(.secondary)
@@ -345,6 +348,7 @@ struct PaceCalculatorView: View {
                                 .frame(width: 40)
                                 .padding(8)
                                 .insetPanel()
+                                .focused($focusedField, equals: .minutes)
                                 .onChange(of: minutes) { _, _ in limitToDigits(&minutes) }
                             Text(":")
                                 .foregroundStyle(.secondary)
@@ -354,6 +358,7 @@ struct PaceCalculatorView: View {
                                 .frame(width: 40)
                                 .padding(8)
                                 .insetPanel()
+                                .focused($focusedField, equals: .seconds)
                                 .onChange(of: seconds) { _, _ in limitToDigits(&seconds) }
                         }
                         if !isReversed {
@@ -406,6 +411,14 @@ struct PaceCalculatorView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        // The number pad has no return key.
+        .toolbar {
+            if focusedField != nil {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { focusedField = nil }
+                }
+            }
+        }
         .navigationTitle("Pace Calculator")
         .navigationBarTitleDisplayMode(.inline)
         .scrollContentBackground(.hidden)

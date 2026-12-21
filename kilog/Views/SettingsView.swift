@@ -13,6 +13,8 @@ struct SettingsView: View {
     var cyclingWeeklyGoalManager: WeeklyGoalManager
     var healthKitManager: HealthKitManager
     @State private var showCopiedConfirmation = false
+    // The default goal being edited, if any.
+    @FocusState private var focusedGoal: ActivityMode?
 
     // Binding into the manager's optional default goal. NumberField isolates the
     // per-keystroke work, so it's safe to write straight through here; it only
@@ -71,6 +73,7 @@ struct SettingsView: View {
                                     weeklyMileage: healthKitManager.weeklyMileage
                                 )
                             }
+                            .focused($focusedGoal, equals: .run)
                             .frame(width: 100)
                             Text("km")
                                 .foregroundStyle(.secondary)
@@ -87,6 +90,7 @@ struct SettingsView: View {
                                     weeklyMileage: healthKitManager.cyclingWeeklyMileage
                                 )
                             }
+                            .focused($focusedGoal, equals: .bike)
                             .frame(width: 100)
                             Text("km")
                                 .foregroundStyle(.secondary)
@@ -164,6 +168,13 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .appBackground()
             .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                if focusedGoal != nil {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { focusedGoal = nil }
+                    }
+                }
+            }
         }
     }
 

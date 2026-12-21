@@ -17,8 +17,8 @@ import SwiftUI
 ///   the caller's binding once, when editing ends (not per keystroke).
 /// - It deliberately has **no** `.toolbar(placement: .keyboard)`. That modifier
 ///   is what caused the input lag and the "Done button only shows on the second
-///   focus" bug. Like the goals page, the field is dismissed by tapping
-///   elsewhere or scrolling, so no explicit Done button is needed.
+///   focus" bug. The number pad has no return key, so the screen that uses the
+///   field shows a Done button in its navigation bar while the field is focused.
 struct NumberField: View {
     /// Placeholder shown when the field is empty (e.g. "None").
     let placeholder: String

@@ -439,7 +439,7 @@ private struct HealthAccessPrompt: View {
                 .font(.title2)
                 .bold()
             
-            Text("To display your running mileage, we need access to your Health data.")
+            Text("To display your distances, we need access to your Health data.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             
