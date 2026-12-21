@@ -323,6 +323,8 @@ struct PaceCalculatorView: View {
             }
 
             Section {
+                // Three time fields only just fit next to the result, so the colons
+                // keep their size and the result shrinks when space runs out.
                 HStack(spacing: 16) {
                     // Input side
                     VStack(spacing: 8) {
@@ -334,29 +336,34 @@ struct PaceCalculatorView: View {
                                 TextField("h", text: $hours)
                                     .keyboardType(.numberPad)
                                     .multilineTextAlignment(.center)
-                                    .frame(width: 40)
-                                    .padding(8)
+                                    .frame(width: 36)
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 8)
                                     .insetPanel()
                                     .focused($focusedField, equals: .hours)
                                     .onChange(of: hours) { _, _ in limitToDigits(&hours) }
                                 Text(":")
+                                    .fixedSize()
                                     .foregroundStyle(.secondary)
                             }
                             TextField("min", text: $minutes)
                                 .keyboardType(.numberPad)
                                 .multilineTextAlignment(.center)
-                                .frame(width: 40)
-                                .padding(8)
+                                .frame(width: 36)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 8)
                                 .insetPanel()
                                 .focused($focusedField, equals: .minutes)
                                 .onChange(of: minutes) { _, _ in limitToDigits(&minutes) }
                             Text(":")
+                                .fixedSize()
                                 .foregroundStyle(.secondary)
                             TextField("sec", text: $seconds)
                                 .keyboardType(.numberPad)
                                 .multilineTextAlignment(.center)
-                                .frame(width: 40)
-                                .padding(8)
+                                .frame(width: 36)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 8)
                                 .insetPanel()
                                 .focused($focusedField, equals: .seconds)
                                 .onChange(of: seconds) { _, _ in limitToDigits(&seconds) }
@@ -392,6 +399,8 @@ struct PaceCalculatorView: View {
                             .font(.title2.monospacedDigit())
                             .fontWeight(.semibold)
                             .foregroundStyle(.tint)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
                     }
                     .frame(maxWidth: .infinity)
                 }
