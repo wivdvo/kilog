@@ -75,6 +75,8 @@ struct RaceView: View {
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
+                                // The app tint would otherwise override the destructive red.
+                                .tint(.red)
                             }
                             .listRowBackground(Color.cardFill)
                         }
@@ -102,6 +104,8 @@ struct RaceView: View {
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
+                                // The app tint would otherwise override the destructive red.
+                                .tint(.red)
                             }
                             .listRowBackground(Color.cardFill)
                         }
@@ -484,6 +488,8 @@ private struct PinnedResultsSection: View {
                     } label: {
                         Label("Delete", systemImage: "trash")
                     }
+                    // The app tint would otherwise override the destructive red.
+                    .tint(.red)
                 }
                 .listRowBackground(Color.cardFill)
             }
