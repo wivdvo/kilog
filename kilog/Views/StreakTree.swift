@@ -393,7 +393,9 @@ struct TreePainter {
         if let flatColor {
             context.fill(AppleModel.outline, with: .color(flatColor))
         } else {
-            let skin = Gradient(colors: model.skin.map { $0.ripened(growth.fruit).color })
+            let skin = Gradient(stops: zip(model.skin, model.locations).map {
+                Gradient.Stop(color: $0.ripened(growth.fruit).color, location: $1)
+            })
             context.fill(AppleModel.outline, with: .radialGradient(skin, center: model.patch, startRadius: 0, endRadius: 1.75))
             let shine = Path(ellipseIn: CGRect(x: -0.62, y: -0.55, width: 0.24, height: 0.5))
             context.fill(shine, with: .color(.white.opacity(0.38)))
@@ -435,6 +437,7 @@ private struct AppleModel {
     /// Center of the lighter patch, and the skin colors from there outwards.
     let patch: CGPoint
     let skin: [TreeColor]
+    var locations = [0, 0.5, 1.0]
 
     static let all = [
         // Deep red, with a leaf.
@@ -445,7 +448,9 @@ private struct AppleModel {
                    skin: [TreeColor(0xB9CF4E), TreeColor(0xD8483F), TreeColor(0xBD1C2C)]),
         // Tall and yellow, with a red blush.
         AppleModel(width: 0.95, height: 1.05, hasLeaf: false, stemLean: 0.3, patch: CGPoint(x: -0.55, y: -0.1),
-                   skin: [TreeColor(0xE6E36C), TreeColor(0xDD6F58), TreeColor(0xC2303A)])
+                   skin: [TreeColor(0xE2E56E), TreeColor(0xD3DC5C), TreeColor(0xCD4146), TreeColor(0xB92535)],
+                   // A narrow edge between yellow and red, which would blend to orange.
+                   locations: [0, 0.48, 0.66, 1])
     ]
 
     static let outline = Path { path in
@@ -504,8 +509,8 @@ private struct TreeColor {
         let green = TreeColor(0xB9DC5C), yellow = TreeColor(0xDCDC62)
         if ripeness < 0.572 { return green.mixed(with: yellow, by: ripeness / 0.572) }
         let share = ripeness < 0.714
-            ? (ripeness - 0.572) / 0.142 * 0.78
-            : 0.78 + (ripeness - 0.714) / 0.286 * 0.22
+            ? (ripeness - 0.572) / 0.142 * 0.9
+            : 0.9 + (ripeness - 0.714) / 0.286 * 0.1
         return yellow.mixed(with: self, by: share)
     }
 }
