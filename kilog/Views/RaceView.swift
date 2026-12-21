@@ -48,6 +48,8 @@ struct RaceView: View {
                     .listRowBackground(Color.cardFill)
                 }
 
+                // A custom row background would give swiped rows a square edge, so
+                // the race rows keep the system one.
                 let upcoming = raceManager.upcomingRaces
                 let past = raceManager.pastRaces.reversed()
 
@@ -75,8 +77,9 @@ struct RaceView: View {
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
+                                // The app tint would otherwise override the destructive red.
+                                .tint(.red)
                             }
-                            .listRowBackground(Color.cardFill)
                         }
                     }
                 }
@@ -102,8 +105,9 @@ struct RaceView: View {
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
+                                // The app tint would otherwise override the destructive red.
+                                .tint(.red)
                             }
-                            .listRowBackground(Color.cardFill)
                         }
                     }
                 }
@@ -456,6 +460,8 @@ private struct PinnedResultsSection: View {
                     } label: {
                         Label("Delete", systemImage: "trash")
                     }
+                    // The app tint would otherwise override the destructive red.
+                    .tint(.red)
                 }
                 .listRowBackground(Color.cardFill)
             }
