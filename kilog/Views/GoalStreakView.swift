@@ -47,13 +47,6 @@ struct GoalStreakView: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            if longestStreak > currentStreak, fall == 0 {
-                Canvas { context, size in
-                    TreePainter(growth: TreeGrowth(weeks: Double(longestStreak)), flatColor: .white)
-                        .draw(in: context, size: size)
-                }
-                .opacity(0.1)
-            }
             Canvas { context, size in drawGround(in: context, size: size) }
             if !isAnimating, weeks < 20, weekProgress > 0 {
                 // What this week is adding, until the wood is complete.
@@ -64,7 +57,7 @@ struct GoalStreakView: View {
                 }
                 .opacity(0.45)
             }
-            GrowingTree(weeks: weeks, fall: fall)
+            GrowingTree(weeks: weeks, fall: fall, record: longestStreak > currentStreak ? longestStreak : 0)
             Text(isLongest ? "longest yet" : "longest \(longestStreak)")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -130,11 +123,26 @@ struct GoalStreakView: View {
 
 // MARK: - Growing Tree
 
+/// The longest streak's tree. A view of its own, so it is not redrawn with
+/// every frame of the current tree.
+private struct RecordOutline: View {
+    let weeks: Int
+
+    var body: some View {
+        Canvas { context, size in
+            TreePainter(growth: TreeGrowth(weeks: Double(weeks)), flatColor: .white)
+                .draw(in: context, size: size)
+        }
+    }
+}
+
 /// The tree and its week count. Animatable, so every frame draws the tree at
 /// an in-between age instead of fading between two pictures.
 private struct GrowingTree: View, Animatable {
     var weeks: Double
     var fall: Double
+    /// The longest streak to outline, or 0 for none.
+    var record = 0
 
     var animatableData: AnimatablePair<Double, Double> {
         get { AnimatablePair(weeks, fall) }
@@ -145,12 +153,16 @@ private struct GrowingTree: View, Animatable {
     }
 
     var body: some View {
+        // The bare tree fades out from here on, and the outline fades in.
+        let fading = TreeGrowth.progress(fall, from: 0.55, to: 1)
         ZStack(alignment: .bottomLeading) {
+            RecordOutline(weeks: record)
+                .opacity(0.1 * (fall > 0 ? fading : 1))
             Canvas { context, size in
                 TreePainter(growth: TreeGrowth(weeks: weeks), fall: min(1, fall / 0.75))
                     .draw(in: context, size: size)
             }
-            .opacity(1 - TreeGrowth.progress(fall, from: 0.55, to: 1))
+            .opacity(1 - fading)
             Text("\(fall > 0 ? 0 : Int(weeks.rounded()))")
                 .font(.system(size: 50, weight: .bold, design: .rounded))
                 .monospacedDigit()
