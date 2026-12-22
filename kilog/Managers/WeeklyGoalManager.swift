@@ -232,6 +232,13 @@ final class WeeklyGoalManager {
         return streak
     }
 
+    /// The streak once this week is over, if it ends with `distanceInKm`.
+    func streakAfterThisWeek(distanceInKm: Double) -> Int {
+        // Like in `currentStreak`, a week without a goal changes nothing.
+        guard let goal = streakGoal(for: Date()) else { return currentStreak }
+        return distanceInKm >= goal ? currentStreak + 1 : 0
+    }
+
     /// Longest streak ever achieved.
     ///
     /// Walks consecutive calendar weeks from the earliest goal week to the most
