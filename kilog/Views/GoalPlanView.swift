@@ -100,7 +100,7 @@ struct GoalPlanView: View {
                     }
                     .focused(isEditing)
                     .accessibilityIdentifier("weekGoal")
-                Text(goal != nil ? "km" : defaultGoal != nil ? "km, default" : "No goal")
+                Text(goal != nil || draft?.isEmpty == false ? "km" : defaultGoal != nil ? "km, default" : "No goal")
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -291,7 +291,7 @@ private struct GoalPlanChart: View {
     private func draw(in context: GraphicsContext, size: CGSize) {
         let bottom = size.height - 24
         let highest = max(20, currentDistance, bars.compactMap(\.goal).max() ?? 0)
-        let step = [10, 20, 50, 100, 200, 500].first { highest / $0 <= 3 } ?? 1000
+        let step = [10, 20, 50, 100, 200, 500].first { highest / $0 <= 4 } ?? 1000
         let scale = max(highest * 1.04, step)
         func y(_ km: Double) -> CGFloat { bottom - (bottom - Self.top) * km / scale }
 
@@ -308,7 +308,7 @@ private struct GoalPlanChart: View {
         let slot = (size.width - Self.axisWidth) / CGFloat(bars.count)
         let barWidth = max(3, slot * 0.7)
         let radius = min(4, barWidth / 3)
-        var lastLabel = -CGFloat.infinity
+        let labels = monthLabels(slot: slot, width: size.width)
 
         for (index, bar) in bars.enumerated() {
             let isSelected = index == selectedIndex
@@ -344,15 +344,31 @@ private struct GoalPlanChart: View {
                 drawFlag(in: context, at: middle, pointing: middle > size.width - 14 ? -1 : 1)
             }
 
-            // Label the first week that reaches into a month, where there is room.
-            let end = Calendar.current.date(byAdding: .day, value: 6, to: bar.week) ?? bar.week
-            let startsMonth = Calendar.current.component(.day, from: end) <= 7
-            if index == 0 || startsMonth, left - lastLabel > 32, left < size.width - 24 {
-                lastLabel = left
-                context.draw(Text(monthFormatter.string(from: index == 0 ? bar.week : end)).font(.caption2).foregroundStyle(.secondary),
+            if let label = labels[index] {
+                context.draw(Text(label).font(.caption2).foregroundStyle(.secondary),
                              at: CGPoint(x: left, y: size.height), anchor: .bottomLeading)
             }
         }
+    }
+
+    /// The month under the first week that reaches into it, where there is room. The
+    /// first week shows its own month, unless the next one starts right after it.
+    private func monthLabels(slot: CGFloat, width: CGFloat) -> [Int: String] {
+        let calendar = Calendar.current
+        let ends = bars.map { calendar.date(byAdding: .day, value: 6, to: $0.week) ?? $0.week }
+        let starts = ends.indices.filter { $0 > 0 && calendar.component(.day, from: ends[$0]) <= 7 }
+        let spacing = Int((32 / slot).rounded(.up))
+        var labels: [Int: String] = [:]
+        var next = 0
+        if let first = bars.first, (starts.first ?? .max) >= spacing {
+            labels[0] = monthFormatter.string(from: first.week)
+            next = spacing
+        }
+        for index in starts where index >= next && Self.axisWidth + slot * CGFloat(index) < width - 24 {
+            labels[index] = monthFormatter.string(from: ends[index])
+            next = index + spacing
+        }
+        return labels
     }
 
     private func drawFlag(in context: GraphicsContext, at x: CGFloat, pointing direction: CGFloat) {

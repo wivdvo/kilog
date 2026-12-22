@@ -54,8 +54,11 @@ final class kilogUITests: XCTestCase {
         let field = app.textFields["weekGoal"]
         let nextWeek = app.buttons["Next week"]
         let previousWeek = app.buttons["Previous week"]
-        for _ in 0..<3 where !field.isHittable || !nextWeek.isHittable { app.swipeUp(velocity: .slow) }
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        func scrollToEditor() {
+            for _ in 0..<3 where !field.isHittable || !nextWeek.isHittable { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+        }
+        scrollToEditor()
 
         // An empty field reports its placeholder: the default goal, or a dash.
         func removeGoal() {
@@ -88,8 +91,11 @@ final class kilogUITests: XCTestCase {
         nextWeek.tap()
         replaceGoal(with: "44")
         app.buttons["Done"].tap()
+        // The tab bar shrinks to one button while scrolled down.
+        app.swipeDown(velocity: .slow)
         app.tabBars.buttons["Races"].tap()
         goalsTab.tap()
+        scrollToEditor()
         XCTAssertEqual(goal(), "42")
         nextWeek.tap()
         XCTAssertEqual(goal(), "44")
