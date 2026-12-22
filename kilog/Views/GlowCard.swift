@@ -200,6 +200,16 @@ extension View {
         backgroundPreferenceValue(CardAnchorsKey.self) { cards in
             GeometryReader { proxy in
                 CardGlows(sources: cards.map { .init(frame: proxy[$0.bounds], signal: $0.signal) })
+                    // A scroll view's refresh spinner sits right above the content, behind
+                    // this layer. Fade out at the top edge so nothing covers it.
+                    .mask {
+                        VStack(spacing: 0) {
+                            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                                .frame(height: 40)
+                            Color.black
+                        }
+                        .padding([.horizontal, .bottom], -CardGlow.blurRadius * 3)
+                    }
             }
         }
     }
