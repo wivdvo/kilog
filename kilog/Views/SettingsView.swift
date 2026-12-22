@@ -78,7 +78,6 @@ struct SettingsView: View {
                             Text("km")
                                 .foregroundStyle(.secondary)
                         }
-                        .listRowBackground(Color.cardFill)
                     }
 
                     if settingsManager.includeCycling {
@@ -95,7 +94,6 @@ struct SettingsView: View {
                             Text("km")
                                 .foregroundStyle(.secondary)
                         }
-                        .listRowBackground(Color.cardFill)
                     }
 
                     if settingsManager.includeRunning {
@@ -103,7 +101,6 @@ struct SettingsView: View {
                             settingsManager.includeCycling ? "Running Streak Uses Default" : "Streak Uses Default Goal",
                             isOn: streakDefaultOnlyBinding
                         )
-                        .listRowBackground(Color.cardFill)
                     }
 
                     if settingsManager.includeCycling {
@@ -111,7 +108,6 @@ struct SettingsView: View {
                             settingsManager.includeRunning ? "Cycling Streak Uses Default" : "Streak Uses Default Goal",
                             isOn: cyclingStreakDefaultOnlyBinding
                         )
-                        .listRowBackground(Color.cardFill)
                     }
                 } header: {
                     Text("Default Weekly Goal")
@@ -121,7 +117,6 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Hide Met Goal Markers", isOn: $settingsManager.hideGoalMarkersWhenMet)
-                        .listRowBackground(Color.cardFill)
                 } header: {
                     Text("Display")
                 } footer: {
@@ -130,9 +125,7 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Running", isOn: $settingsManager.includeRunning)
-                        .listRowBackground(Color.cardFill)
                     Toggle("Cycling", isOn: $settingsManager.includeCycling)
-                        .listRowBackground(Color.cardFill)
                 } header: {
                     Text("Activities")
                 } footer: {
@@ -141,10 +134,8 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("Include Hiking", isOn: $settingsManager.includeHiking)
-                        .listRowBackground(Color.cardFill)
                         .disabled(!settingsManager.includeRunning)
                     Toggle("Include Walking", isOn: $settingsManager.includeWalking)
-                        .listRowBackground(Color.cardFill)
                         .disabled(!settingsManager.includeRunning)
                 } header: {
                     Text("Data Sources")
@@ -156,7 +147,6 @@ struct SettingsView: View {
                     Button(showCopiedConfirmation ? "Copied!" : "Copy Weekly Summary") {
                         copyWeeklySummary()
                     }
-                    .listRowBackground(Color.cardFill)
                 } header: {
                     Text("Export")
                 } footer: {

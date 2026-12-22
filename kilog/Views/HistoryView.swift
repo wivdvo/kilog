@@ -299,6 +299,7 @@ struct HistoryView: View {
                 }
             }
             .padding()
+            .cardGlows()
         }
         .onChange(of: selection.map { interval.bucketStart(for: $0, calendar: calendar) }) { old, new in
             if old != nil && new != nil && old != new {
@@ -414,7 +415,7 @@ private struct HistoryMetricCard: View {
                             .foregroundStyle(.secondary)
                     }
                     Button("Allow Heart Rate", action: requestHeartRateAccess)
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.borderedProminent)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
@@ -423,7 +424,8 @@ private struct HistoryMetricCard: View {
                 footer
             }
         }
-        .glassCard()
+        .padding()
+        .glowCard()
     }
 
     private var chart: some View {
@@ -552,7 +554,6 @@ private struct HistoryCardEditor: View {
             List {
                 ForEach(cards) { card in
                     Text(card.metric.title(for: activity))
-                        .listRowBackground(Color.cardFill)
                 }
                 .onMove { cards.move(fromOffsets: $0, toOffset: $1) }
                 .onDelete { cards.remove(atOffsets: $0) }
