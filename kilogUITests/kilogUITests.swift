@@ -51,41 +51,53 @@ final class kilogUITests: XCTestCase {
         goalsTab.tap()
         XCTAssertTrue(goalsTab.wait(for: \.isSelected, toEqual: true, timeout: 5))
 
-        let fields = app.textFields.matching(identifier: "Goal")
-        let first = fields.element(boundBy: 0)
-        let second = fields.element(boundBy: 1)
-        XCTAssertTrue(first.waitForExistence(timeout: 5))
-        XCTAssertTrue(second.exists)
-        let firstOriginal = first.value as? String ?? ""
-        let secondOriginal = second.value as? String ?? ""
+        let field = app.textFields["weekGoal"]
+        let nextWeek = app.buttons["Next week"]
+        let previousWeek = app.buttons["Previous week"]
+        for _ in 0..<3 where !field.isHittable || !nextWeek.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
 
-        func replace(_ field: XCUIElement, with text: String) {
+        // An empty field reports its placeholder: the default goal, or a dash.
+        func removeGoal() {
+            let remove = app.buttons["Remove this goal"]
+            if remove.exists { remove.tap() }
+        }
+        func goal() -> String {
+            app.buttons["Remove this goal"].exists ? field.value as? String ?? "" : ""
+        }
+        func replaceGoal(with text: String) {
+            removeGoal()
+            guard !text.isEmpty else { return }
             field.tap()
-            let value = field.value as? String ?? ""
-            if value != "Goal" {
-                // Right-aligned fields can place the caret before existing digits
-                // on a center tap. Move to the end before deleting the old value.
-                field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value.count))
-            }
-            if !text.isEmpty { field.typeText(text) }
+            field.typeText(text)
         }
 
-        replace(first, with: "42")
-        XCTAssertEqual(second.value as? String, secondOriginal)
-        replace(second, with: "43")
-        XCTAssertEqual(first.value as? String, "42")
-        // Focusing another field commits the second draft, just as before.
-        first.tap()
+        let firstOriginal = goal()
+        nextWeek.tap()
+        let secondOriginal = goal()
+        previousWeek.tap()
+
+        replaceGoal(with: "42")
+        // Moving to another week saves what was typed, for the week it was typed in.
+        nextWeek.tap()
+        XCTAssertEqual(goal(), secondOriginal)
+        replaceGoal(with: "43")
+        previousWeek.tap()
+        XCTAssertEqual(goal(), "42")
+        // So does leaving the tab, which also returns to this week.
+        nextWeek.tap()
+        replaceGoal(with: "44")
+        app.buttons["Done"].tap()
         app.tabBars.buttons["Races"].tap()
         goalsTab.tap()
-        XCTAssertEqual(first.value as? String, "42")
-        XCTAssertEqual(second.value as? String, "43")
+        XCTAssertEqual(goal(), "42")
+        nextWeek.tap()
+        XCTAssertEqual(goal(), "44")
 
-        replace(first, with: firstOriginal == "Goal" ? "" : firstOriginal)
-        replace(second, with: secondOriginal == "Goal" ? "" : secondOriginal)
-        first.tap()
-        app.tabBars.buttons["Races"].tap()
+        replaceGoal(with: secondOriginal)
+        previousWeek.tap()
+        replaceGoal(with: firstOriginal)
+        nextWeek.tap()
     }
 
     @MainActor
