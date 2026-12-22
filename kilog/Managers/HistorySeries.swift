@@ -366,3 +366,48 @@ enum HistorySeries {
         return metric.value(tally, activity: activity)
     }
 }
+
+// MARK: - Year Totals
+
+/// This calendar year so far, next to last year up to and including the same date.
+struct YearTotals: Equatable {
+    let thisYear: Tally
+    // Nil when the data only starts after this date last year: there is
+    // nothing to compare with, which is not the same as 0 km.
+    let lastYear: Tally?
+    // Set when the data starts during the compared part of last year, so
+    // last year's totals may be too low.
+    let lastYearDataStart: Date?
+
+    init(workouts: [WorkoutSummary], activity: ActivityMode, now: Date, calendar: Calendar) {
+        func total(from start: Date, to end: Date) -> Tally {
+            var tally = Tally()
+            for workout in workouts where workout.start >= start && workout.start < end {
+                tally.add(workout, activity: activity, heartRate: nil)
+            }
+            return tally
+        }
+
+        let today = calendar.startOfDay(for: now)
+        // On 29 February this is 28 February, so all of last February counts.
+        guard let sameDay = calendar.date(byAdding: .year, value: -1, to: today),
+              let yearStart = calendar.dateInterval(of: .year, for: today)?.start,
+              let lastYearStart = calendar.dateInterval(of: .year, for: sameDay)?.start,
+              let end = calendar.date(byAdding: .day, value: 1, to: today),
+              let lastYearEnd = calendar.date(byAdding: .day, value: 1, to: sameDay) else {
+            thisYear = Tally()
+            lastYear = nil
+            lastYearDataStart = nil
+            return
+        }
+
+        thisYear = total(from: yearStart, to: end)
+        if let first = workouts.map(\.start).min(), first < lastYearEnd {
+            lastYear = total(from: lastYearStart, to: lastYearEnd)
+            lastYearDataStart = first >= lastYearStart ? first : nil
+        } else {
+            lastYear = nil
+            lastYearDataStart = nil
+        }
+    }
+}

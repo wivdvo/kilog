@@ -161,4 +161,68 @@ struct HistorySeriesTests {
         #expect(HistoryWindow.all.length(domain: domain) == domain)
         #expect(HistoryWindow.weeks16.length(domain: domain) == 16 * 7 * 86_400)
     }
+
+    // MARK: Year totals
+
+    private func yearTotals(_ workouts: [WorkoutSummary], now: Date) -> YearTotals {
+        YearTotals(workouts: workouts, activity: .run, now: now, calendar: Self.calendar)
+    }
+
+    @Test func yearTotalsStopLastYearAfterTheSameDate() {
+        let result = yearTotals([
+            run(date(2024, 12, 31), km: 100),
+            run(date(2025, 1, 1), km: 5, minutes: 30),
+            // The whole day counts, also when it is still morning now.
+            run(date(2025, 12, 22, 12), km: 7, minutes: 40),
+            run(date(2025, 12, 23), km: 200),
+            run(date(2026, 1, 1), km: 10, minutes: 60),
+            run(date(2026, 12, 22), km: 11, minutes: 60)
+        ], now: date(2026, 12, 22, 9))
+        #expect(result.thisYear.distanceKm == 21)
+        #expect(result.thisYear.duration == 7200)
+        #expect(result.thisYear.count == 2)
+        #expect(result.lastYear?.distanceKm == 12)
+        #expect(result.lastYear?.duration == 4200)
+        #expect(result.lastYear?.count == 2)
+        #expect(result.lastYearDataStart == nil)
+    }
+
+    @Test func leapDayComparesWithTheEndOfFebruary() {
+        let result = yearTotals([run(date(2026, 6, 1), km: 1), run(date(2027, 2, 28), km: 5),
+                                 run(date(2027, 3, 1), km: 50), run(date(2028, 2, 29), km: 8)],
+                                now: date(2028, 2, 29, 12))
+        #expect(result.thisYear.distanceKm == 8)
+        #expect(result.lastYear?.distanceKm == 5)
+    }
+
+    @Test func yearAfterALeapYearComparesByDateNotByDayCount() {
+        let workouts = [run(date(2027, 6, 1), km: 1), run(date(2028, 2, 28), km: 5),
+                        run(date(2028, 2, 29), km: 8), run(date(2028, 3, 1), km: 3)]
+        #expect(yearTotals(workouts, now: date(2029, 2, 28, 12)).lastYear?.distanceKm == 5)
+        #expect(yearTotals(workouts, now: date(2029, 3, 1, 12)).lastYear?.distanceKm == 16)
+    }
+
+    @Test func dataStartingLastYearIsMarkedAsIncomplete() {
+        let first = run(date(2025, 3, 4), km: 5)
+        let result = yearTotals([run(date(2026, 1, 5), km: 9), first], now: date(2026, 12, 22, 9))
+        #expect(result.lastYear?.distanceKm == 5)
+        #expect(result.lastYearDataStart == first.start)
+    }
+
+    @Test func nothingIsComparedBeforeTheDataStarts() {
+        // The first run came later last year than today's date.
+        let result = yearTotals([run(date(2025, 11, 1), km: 5), run(date(2026, 2, 1), km: 9)],
+                                now: date(2026, 2, 10, 9))
+        #expect(result.thisYear.distanceKm == 9)
+        #expect(result.lastYear == nil)
+        #expect(result.lastYearDataStart == nil)
+        #expect(yearTotals([], now: date(2026, 2, 10)).lastYear == nil)
+    }
+
+    @Test func aBreakLastYearIsZeroRatherThanMissing() {
+        let result = yearTotals([run(date(2024, 5, 1), km: 5), run(date(2026, 2, 1), km: 9)],
+                                now: date(2026, 2, 10, 9))
+        #expect(result.lastYear?.distanceKm == 0)
+        #expect(result.lastYearDataStart == nil)
+    }
 }
