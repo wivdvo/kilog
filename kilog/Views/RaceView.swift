@@ -137,7 +137,7 @@ private struct RaceRow: View {
             ? race.date.formatted(.dateTime.day().month(.abbreviated))
             : race.date.formatted(date: .abbreviated, time: .omitted)
         if let distance = race.distanceLabel { return "\(date) · \(distance)" }
-        if let runKm = result?.runKm { return "\(date) · " + String(format: "%.1f km run", runKm) }
+        if let runKm = result?.runKm { return "\(date) · " + String(format: "%.2f km run", runKm) }
         return date
     }
 
@@ -167,31 +167,36 @@ private struct RaceRow: View {
                     Text(PaceCalculator.format(Double(result.seconds)))
                         .font(.body.monospacedDigit())
                         .fontWeight(.semibold)
-                    if let target = race.targetSeconds {
-                        TargetComparisonText(seconds: result.seconds, target: target)
-                            .font(.caption.monospacedDigit())
-                    }
+                    ResultNote(race: race, result: result)
+                        .font(.caption.monospacedDigit())
                 } else if let plan {
                     Text(countdown == nil ? "Target \(plan)" : plan)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
             }
+            .multilineTextAlignment(.trailing)
         }
         // Makes the space between the texts tappable too.
         .contentShape(.rect)
     }
 }
 
-/// "0:48 under target", in the accent color when the target was met.
-struct TargetComparisonText: View {
-    let seconds: Int
-    let target: Int
+/// "0:48 under target", in the accent color when the target was met. For a run of
+/// another length than the race, its distance.
+struct ResultNote: View {
+    let race: Race
+    let result: RaceResult
 
     var body: some View {
-        let comparison = TargetComparison(seconds: seconds, target: target)
-        Text(comparison.text)
-            .foregroundStyle(comparison.isMet ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+        if !result.coversRace, let runKm = result.runKm {
+            Text(String(format: "%.2f km run", runKm))
+                .foregroundStyle(.secondary)
+        } else if let target = race.targetSeconds {
+            let comparison = TargetComparison(seconds: result.seconds, target: target)
+            Text(comparison.text)
+                .foregroundStyle(comparison.isMet ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+        }
     }
 }
 

@@ -99,6 +99,9 @@ struct RaceResultView: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
+            // The keyboard stops at the text of a field, so this keeps the panel
+            // around the official time clear of it.
+            .safeAreaPadding(.bottom, 16)
             .onChange(of: officialTime) { _, time in
                 if isOfficial { choice = .official(seconds: time.total ?? 0) }
             }
@@ -137,11 +140,11 @@ struct RaceResultView: View {
                 .font(.system(size: timeSize, weight: .bold).monospacedDigit())
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            if seconds == 0 {
+            if let result, seconds > 0 {
+                ResultNote(race: race, result: result)
+            } else {
                 Text("No result")
                     .foregroundStyle(.secondary)
-            } else if let target = race.targetSeconds {
-                TargetComparisonText(seconds: seconds, target: target)
             }
             HStack(spacing: 8) {
                 if seconds > 0, let pace = result?.pace {

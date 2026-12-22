@@ -79,6 +79,17 @@ struct RaceResultTests {
         #expect(race.result(choice: .run(UUID()), runs: runs)?.seconds == 6240)
     }
 
+    @Test func aRunOfAnotherLengthIsNotMeasuredAgainstTheRace() throws {
+        let short = run(6, minutes: 33, hour: 9)
+        let race = race(km: 42.195, target: 14400)
+        let result = try #require(race.result(choice: .run(short.id), runs: [short]))
+        #expect(!result.coversRace)
+        #expect(result.pace.map { PaceCalculator.format($0) } == "5:30")
+        #expect(race.result(choice: .official(seconds: 14300), runs: [short])?.coversRace == true)
+        let full = run(42.6, minutes: 238, hour: 9)
+        #expect(race.result(choice: nil, runs: [full])?.coversRace == true)
+    }
+
     @Test func comparisonWithTheTarget() {
         #expect(TargetComparison(seconds: 6252, target: 6300) == TargetComparison(text: "0:48 under target", isMet: true))
         #expect(TargetComparison(seconds: 2921, target: 2880) == TargetComparison(text: "0:41 over target", isMet: false))

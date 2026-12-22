@@ -91,7 +91,7 @@ struct RaceEditor: View {
                         TimeFields(time: $target)
                     }
                     LabeledContent("Pace Needed") {
-                        Text((edited.targetPace.map(PaceCalculator.format) ?? "--:--") + " /km")
+                        Text((edited.targetPace.map { PaceCalculator.format($0) } ?? "--:--") + " /km")
                             .font(.title2.monospacedDigit())
                             .fontWeight(.semibold)
                             .foregroundStyle(.tint)
@@ -130,6 +130,7 @@ struct RaceEditor: View {
 /// Three number fields for hours, minutes and seconds.
 struct TimeFields: View {
     @Binding var time: TimeInput
+    @ScaledMetric(relativeTo: .body) private var fieldWidth = 36
 
     var body: some View {
         HStack(spacing: 4) {
@@ -152,7 +153,7 @@ struct TimeFields: View {
             .keyboardType(.numberPad)
             .multilineTextAlignment(.center)
             .foregroundStyle(.primary)
-            .frame(width: 36)
+            .frame(width: fieldWidth)
             .padding(.horizontal, 4)
             .padding(.vertical, 8)
             .insetPanel()

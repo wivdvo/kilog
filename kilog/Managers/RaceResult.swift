@@ -18,6 +18,9 @@ struct RaceResult: Equatable {
     let pace: Double?
     // The distance the watch recorded. Nil for an official time.
     let runKm: Double?
+    // False when the run is much shorter or longer than the race, such as a race
+    // that was not finished. Its time says nothing about the target.
+    let coversRace: Bool
 }
 
 /// How a result compares with the target time.
@@ -65,8 +68,13 @@ extension Race {
             return runs.filter { $0.distanceKm > 0 }.max { $0.distanceKm < $1.distanceKm }
         }
         return runs
-            .filter { abs($0.distanceKm - distanceKm) <= 0.1 * distanceKm }
+            .filter { matchesDistance($0.distanceKm) }
             .min { abs($0.distanceKm - distanceKm) < abs($1.distanceKm - distanceKm) }
+    }
+
+    private func matchesDistance(_ km: Double) -> Bool {
+        guard let distanceKm else { return true }
+        return abs(km - distanceKm) <= 0.1 * distanceKm
     }
 
     /// The choice in effect: the user's, or the automatic run if there is none
@@ -82,16 +90,19 @@ extension Race {
         }
     }
 
-    /// The pace is measured over the race distance, not the recorded one.
+    /// The pace is measured over the race distance, not the recorded one, unless
+    /// the user picked a run of another length.
     func result(choice: RaceResultChoice?, runs: [WorkoutSummary]) -> RaceResult? {
         switch effectiveChoice(choice, runs: runs) {
         case .run(let id):
             guard let run = runs.first(where: { $0.id == id }) else { return nil }
-            let km = distanceKm ?? run.distanceKm
+            let coversRace = matchesDistance(run.distanceKm)
+            let km = coversRace ? distanceKm ?? run.distanceKm : run.distanceKm
             return RaceResult(seconds: Int(run.duration.rounded()), pace: km > 0 ? run.duration / km : nil,
-                              runKm: run.distanceKm)
+                              runKm: run.distanceKm, coversRace: coversRace)
         case .official(let seconds):
-            return RaceResult(seconds: seconds, pace: distanceKm.map { Double(seconds) / $0 }, runKm: nil)
+            return RaceResult(seconds: seconds, pace: distanceKm.map { Double(seconds) / $0 },
+                              runKm: nil, coversRace: true)
         case .noResult, nil:
             return nil
         }
