@@ -40,6 +40,17 @@ struct HistoryStoreTests {
         #expect(!store.isLoading)
     }
 
+    @Test func runSavedTwiceIsLoadedOnce() async {
+        let start = end.addingTimeInterval(-86_400)
+        let run = workout(startingAt: start)
+        let copy = workout(startingAt: start)
+        let other = workout(startingAt: start.addingTimeInterval(7200))
+        let store = HistoryStore(queryWorkouts: { _, _, _ in [run, copy, other] })
+        await store.load(config())
+        #expect(store.olderWorkouts[.run]?.map(\.start) == [start, other.startDate])
+        #expect(store.olderWorkouts[.bike]?.count == 2)
+    }
+
     @Test func changedSettingsReplaceTheLoadedWorkouts() async {
         var includeHike = false
         let run = workout(startingAt: end.addingTimeInterval(-86_400))

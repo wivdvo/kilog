@@ -221,6 +221,22 @@ struct StartupTests {
         #expect(manager.recentWorkouts[.bike] == nil)
     }
 
+    @Test func runSavedTwiceCountsOnceInEveryTotal() async {
+        let sample = workout()
+        let copy = HKWorkout(activityType: .running, start: sample.startDate, end: sample.endDate,
+                             duration: sample.duration, totalEnergyBurned: nil,
+                             totalDistance: sample.totalDistance, metadata: nil)
+        let manager = HealthKitManager(
+            healthAvailable: { true }, authorizationStatus: { .unnecessary },
+            queryWorkouts: { _, _, _ in [sample, copy] })
+        await manager.activate()
+        #expect(manager.weeklyMileage.last?.distanceInKm == 12)
+        #expect(manager.dailyMileage.map(\.distanceInKm).max() == 12)
+        #expect(manager.recentWorkouts[.run]?.count == 1)
+        #expect(manager.cyclingWeeklyMileage.last?.distanceInKm == 12)
+        #expect(manager.recentWorkouts[.bike]?.count == 1)
+    }
+
     @Test func transientColdLoadFailureRetriesAndRecovers() async {
         var calls = 0
         let sample = workout()

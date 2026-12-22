@@ -425,7 +425,8 @@ final class HealthKitManager {
             : NSCompoundPredicate(orPredicateWithSubpredicates: predicates)
     }
 
-    /// Fetches all workouts matching the given activity predicate overlapping the range.
+    /// Fetches all workouts matching the given activity predicate overlapping the
+    /// range, counting a workout saved more than once only once.
     private func fetchWorkouts(
         activityPredicate: NSPredicate,
         from startDate: Date,
@@ -433,7 +434,7 @@ final class HealthKitManager {
         enabled: Bool
     ) async throws -> [HKWorkout] {
         guard enabled else { return [] }
-        return try await queryWorkouts(activityPredicate, startDate, endDate)
+        return try await queryWorkouts(activityPredicate, startDate, endDate).withoutDuplicates()
     }
 }
 

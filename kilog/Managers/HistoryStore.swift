@@ -139,6 +139,7 @@ final class HistoryStore {
     private func fetchWorkouts(_ predicate: NSPredicate, before end: Date, enabled: Bool) async throws -> [WorkoutSummary] {
         guard enabled else { return [] }
         return try await queryWorkouts(predicate, .distantPast, end)
+            .withoutDuplicates()
             .filter { $0.startDate < end }
             .map(WorkoutSummary.init)
     }
