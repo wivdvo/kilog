@@ -150,6 +150,8 @@ struct WeeklyGoalsView: View {
                 GoalStreakSummary(weeklyMileage: weeklyMileage, goalManager: goalManager, activity: activity)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { streakRow.frame = $0 }
                     .onDisappear { streakRow.frame = nil }
+                    // Has to come last: the modifiers above would hide it from the list.
+                    .listRowInsets(EdgeInsets())
             } header: {
                 Text("Goal Streak (weeks)")
             }
@@ -186,7 +188,18 @@ struct WeeklyGoalsView: View {
         .scrollDismissesKeyboard(.immediately)
         // Transparent, so GoalsView's background runs behind the picker and list.
         .scrollContentBackground(.hidden)
-        .background { RowGlow(row: streakRow) }
+        .background {
+            RowGlow(row: streakRow)
+                // The list cuts its rows off below the picker, so fade the glow out there too.
+                .mask {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                            .frame(height: 40)
+                        Color.black
+                    }
+                    .ignoresSafeArea(edges: .bottom)
+                }
+        }
         .onTapGesture {
             focusedField = nil
         }
@@ -259,7 +272,6 @@ private struct GoalStreakSummary: View {
 
     var body: some View {
         streakView
-            .listRowInsets(EdgeInsets())
     }
 
     private var streakView: GoalStreakView {
