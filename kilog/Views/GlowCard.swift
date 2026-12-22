@@ -118,13 +118,21 @@ private struct CardGlows: View {
 
     @ViewBuilder
     private func signalGlow(_ color: Color, frame: CGRect) -> some View {
-        // Clears the other glows as far as the next card, and softly beyond it.
         RoundedRectangle(cornerRadius: CardGlow.cornerRadius)
             .fill(BaseColor())
-            .padding(-40)
             .blur(radius: 20)
-            .placed(in: frame)
+            .placed(in: clearing(around: frame))
         CardGlow(color: fullBrightness(color)).placed(in: frame)
+    }
+
+    /// Where a signal clears the other glows: a little past the next card above and
+    /// below, so that two colors never meet in the open gap between them.
+    private func clearing(around frame: CGRect) -> CGRect {
+        let above = sources.map { frame.minY - $0.frame.maxY }.filter { $0 >= 0 }.min() ?? 0
+        let below = sources.map { $0.frame.minY - frame.maxY }.filter { $0 >= 0 }.min() ?? 0
+        let top = max(40, above + 24), bottom = max(40, below + 24)
+        return CGRect(x: frame.minX - 40, y: frame.minY - top,
+                      width: frame.width + 80, height: top + frame.height + bottom)
     }
 
     /// Dark colors turn murky on black. A black grade has no hue to brighten: its card
