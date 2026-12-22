@@ -7,9 +7,8 @@ import SwiftUI
 
 // MARK: - Number Field
 
-/// A reusable numeric input field, implemented the same way as the goal fields
-/// in `WeeklyGoalsView`: a plain `numberPad` `TextField` with a local `String`
-/// buffer and no keyboard toolbar.
+/// A reusable numeric input field: a plain `numberPad` `TextField` with a local
+/// `String` buffer and no keyboard toolbar.
 ///
 /// Two things keep it fast and glitch-free:
 /// - It keeps its own private `String` buffer, so typing only invalidates this

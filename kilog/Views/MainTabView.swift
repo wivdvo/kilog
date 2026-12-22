@@ -51,7 +51,8 @@ struct MainTabView: View {
                         healthKitManager: healthKitManager,
                         runGoalManager: weeklyGoalManager,
                         cyclingGoalManager: cyclingWeeklyGoalManager,
-                        settingsManager: settingsManager
+                        settingsManager: settingsManager,
+                        raceManager: raceManager
                     )
                 }
             }

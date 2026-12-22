@@ -6,8 +6,7 @@
 import SwiftUI
 import Observation
 
-// Cached formatter shared by the goal views — avoids allocating a new
-// DateFormatter for every row on every render.
+// Cached, so that the rows don't allocate a new DateFormatter on every render.
 private let weekKeyFormatter: DateFormatter = {
     let f = DateFormatter()
     f.dateFormat = "yyyy-MM-dd"
@@ -25,6 +24,7 @@ struct GoalsView: View {
     var runGoalManager: WeeklyGoalManager
     var cyclingGoalManager: WeeklyGoalManager
     var settingsManager: SettingsManager
+    var raceManager: RaceManager
     @AppStorage("selectedActivity") private var selectedActivity: ActivityMode = .run
 
     private var showActivityPicker: Bool {
@@ -58,10 +58,11 @@ struct GoalsView: View {
             WeeklyGoalsView(
                 weeklyMileage: healthKitManager.weeklyMileage(for: activity),
                 goalManager: goalManager,
+                races: raceManager.upcomingRaces,
                 activity: activity
             )
-            // Re-mount when the activity changes so the list rebuilds its
-            // editing state and week rows against the new activity's data.
+            // Re-mount when the activity changes, so that the selected week and
+            // whatever is being typed never carry over to the other activity.
             .id(activity)
         }
         .appBackground()
@@ -73,78 +74,28 @@ struct GoalsView: View {
 struct WeeklyGoalsView: View {
     let weeklyMileage: [WeeklyMileage]
     var goalManager: WeeklyGoalManager
+    let races: [Race]
     var activity: ActivityMode = .run
-    var showDoneButton: Bool = false
     
-    @State private var allWeeksForGoalSetting: [GoalWeek] = []
+    // Updated when the app returns, so that the weeks move on with the date.
+    @State private var now = Date()
+    @State private var selectedWeek: Date?
     @State private var streakRow = GlowingRow()
-    @FocusState private var focusedField: String?
-    @Environment(\.dismiss) private var dismiss
+    @State private var isConfirmingClear = false
+    @FocusState private var isEditingGoal: Bool
     @Environment(\.scenePhase) private var scenePhase
-    
-    private var calendar: Calendar {
-        var cal = Calendar.current
-        cal.firstWeekday = 2 // Monday
-        return cal
-    }
-    
-    // MARK: Helpers
-    
-    private func isWeekEditable(_ week: WeeklyMileage) -> Bool {
-        guard let currentWeekStart = calendar.dateInterval(of: .weekOfYear, for: Date())?.start else {
-            return false
-        }
-        return week.weekStartDate >= currentWeekStart
-    }
 
-    private func saveAllPendingEdits() {
-        for entry in allWeeksForGoalSetting {
-            guard let text = entry.draft.text else { continue }
-            if text.isEmpty {
-                goalManager.setGoal(for: entry.week.weekStartDate, goal: nil)
-            } else if let goalValue = Double(text), goalValue > 0 {
-                goalManager.setGoal(for: entry.week.weekStartDate, goal: goalValue)
-            }
-            entry.draft.text = nil
-        }
-    }
-    
-
-    private func setupWeeks() {
-        var weeks = weeklyMileage
-
-        // Add the current week if the data doesn't reach it (not loaded yet, or
-        // loaded last week), and the 2 weeks after it.
-        var cal = Calendar.current
-        cal.firstWeekday = 2 // Monday
-
-        if let currentWeekStart = cal.dateInterval(of: .weekOfYear, for: Date())?.start {
-            let lastExistingStart = weeklyMileage.last?.weekStartDate ?? .distantPast
-
-            for i in 0...2 {
-                guard let start = cal.date(byAdding: .weekOfYear, value: i, to: currentWeekStart),
-                      let end = cal.date(byAdding: .day, value: 7, to: start),
-                      start > lastExistingStart else { continue }
-
-                weeks.append(WeeklyMileage(
-                    weekStartDate: start,
-                    weekEndDate: end,
-                    distanceInKm: 0
-                ))
-            }
-        }
-
-        // Retain drafts outside the lazy list so scrolling doesn't discard edits.
-        let drafts = Dictionary(allWeeksForGoalSetting.map { ($0.id, $0.draft) },
-                                uniquingKeysWith: { first, _ in first })
-        allWeeksForGoalSetting = weeks.map {
-            GoalWeek(week: $0, draft: drafts[$0.id] ?? GoalDraft())
-        }
+    private var weeks: [Date] {
+        goalManager.weeksToPlan(raceDates: races.map(\.date), now: now)
     }
     
     // MARK: Body
     
     var body: some View {
+        let weeks = weeks
+        let thisWeek = weeks.first ?? now
+        let laterGoals = goalManager.plannedWeeks(after: thisWeek, in: weeks)
+
         List {
             Section {
                 GoalStreakSummary(weeklyMileage: weeklyMileage, goalManager: goalManager, activity: activity)
@@ -157,29 +108,44 @@ struct WeeklyGoalsView: View {
             }
             
             Section {
-                Text("Set weekly distance goals for each week. Goals will appear as diamonds on your mileage chart.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                GoalPlanView(
+                    goalManager: goalManager,
+                    races: races,
+                    weeks: weeks,
+                    currentDistance: weeklyMileage.last { $0.weekStartDate <= now && now < $0.weekEndDate }?.distanceInKm ?? 0,
+                    selection: $selectedWeek,
+                    isEditing: $isEditingGoal
+                )
+                .listRowInsets(EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14))
+            } header: {
+                HStack {
+                    Text("Upcoming Goals (km)")
+                    Spacer()
+                    if !laterGoals.isEmpty {
+                        Button("Clear") {
+                            isEditingGoal = false
+                            isConfirmingClear = true
+                        }
+                        .confirmationDialog(
+                            laterGoals.count == 1 ? "This removes the goal after this week."
+                                : "This removes the \(laterGoals.count) goals after this week.",
+                            isPresented: $isConfirmingClear, titleVisibility: .visible
+                        ) {
+                            Button("Clear Goals", role: .destructive) { goalManager.removeGoals(for: laterGoals) }
+                        }
+                    }
+                }
             }
             
             Section {
-                ForEach(allWeeksForGoalSetting.reversed()) { entry in
-                    let week = entry.week
-                    WeekGoalRow(
-                        week: week,
-                        goalManager: goalManager,
-                        draft: entry.draft,
-                        focusedField: $focusedField,
-                        isFutureWeek: week.weekStartDate > Date(),
-                        isEditable: isWeekEditable(week)
-                    )
+                ForEach(weeklyMileage.filter { $0.weekStartDate < thisWeek }.reversed()) { week in
+                    PastWeekRow(week: week, goalManager: goalManager)
                 }
             } header: {
                 HStack {
-                    Text("Week")
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Past Weeks")
+                    Spacer()
                     Text("Goal (km)")
-                        .frame(width: 100, alignment: .trailing)
                 }
             }
         }
@@ -201,31 +167,24 @@ struct WeeklyGoalsView: View {
                 }
         }
         .onTapGesture {
-            focusedField = nil
+            isEditingGoal = false
         }
         .toolbar {
-            if showDoneButton {
+            if isEditingGoal {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        focusedField = nil
-                        saveAllPendingEdits()
-                        dismiss()
-                    }
+                    Button("Done") { isEditingGoal = false }
                 }
             }
         }
         .onAppear {
-            setupWeeks()
+            now = Date()
+            // Start from this week each time: the reminder on the Overview leads here.
+            selectedWeek = nil
             goalManager.assessCompletedWeeks(weeklyMileage: weeklyMileage)
         }
-        // Follow new data and new weeks while the tab stays open.
-        .onChange(of: weeklyMileage) { setupWeeks() }
         .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active { setupWeeks() }
+            if newPhase == .active { now = Date() }
         }
-        // Switching Run / Bike or tabs removes the rows before they see the
-        // focus change, so save whatever is still being typed.
-        .onDisappear { saveAllPendingEdits() }
     }
 }
 
@@ -290,70 +249,16 @@ private struct GoalStreakSummary: View {
     }
 }
 
-private struct GoalWeek: Identifiable {
-    var id: Date { week.id }
-    let week: WeeklyMileage
-    let draft: GoalDraft
-}
+// MARK: - Past Week Row
 
-@MainActor
-@Observable
-final class GoalDraft {
-    var text: String?
-}
-
-// MARK: - Week Goal Row
-
-struct WeekGoalRow: View {
+private struct PastWeekRow: View {
     let week: WeeklyMileage
     var goalManager: WeeklyGoalManager
-    var draft: GoalDraft
-    var focusedField: FocusState<String?>.Binding
-    var isFutureWeek: Bool = false
-    var isEditable: Bool = true
-    
-    // MARK: Computed Properties
-    
-    private var weekKey: String {
-        weekKeyFormatter.string(from: week.weekStartDate)
-    }
-    
-    private var currentGoal: Double? {
-        goalManager.getGoal(for: week.weekStartDate)
-    }
 
-    // Explicit goal falling back to the default — used for display and
-    // achievement icons on non-editable weeks. The editable text field keeps
-    // using `currentGoal` so the default never masquerades as an explicit goal.
-    private var effectiveGoal: Double? {
-        goalManager.effectiveGoal(for: week.weekStartDate)
-    }
-    
-    private var goalText: Binding<String> {
-        Binding(
-            get: {
-                if let editing = draft.text {
-                    return editing
-                }
-                if let goal = currentGoal {
-                    return String(format: "%.0f", goal)
-                }
-                return ""
-            },
-            set: { newValue in
-                draft.text = newValue
-            }
-        )
-    }
-    
-    // MARK: Body
-    
+    private var goal: Double? { goalManager.effectiveGoal(for: week.weekStartDate) }
+
     private var isGoalAchieved: Bool {
-        !isEditable && effectiveGoal != nil && goalManager.completedWeeks.contains(weekKey)
-    }
-
-    private var isGoalFailed: Bool {
-        !isEditable && effectiveGoal != nil && !goalManager.completedWeeks.contains(weekKey)
+        goalManager.completedWeeks.contains(weekKeyFormatter.string(from: week.weekStartDate))
     }
 
     var body: some View {
@@ -362,67 +267,23 @@ struct WeekGoalRow: View {
                 HStack(spacing: 4) {
                     Text(week.weekRangeLabel)
                         .font(.body)
-                    if isGoalAchieved {
-                        Image(systemName: "checkmark.circle")
-                            .foregroundStyle(.tint)
-                    } else if isGoalFailed {
-                        Image(systemName: "xmark.circle")
-                            .foregroundStyle(.white)
-                    }
-                }
-
-                if !isFutureWeek {
-                    Text(String(format: "Actual: %.1f km", week.distanceInKm))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Upcoming")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            
-            if isEditable {
-                TextField("Goal", text: goalText)
-                    .keyboardType(.numberPad)
-                    .multilineTextAlignment(.trailing)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
-                    .insetPanel()
-                    .frame(width: 100)
-                    .focused(focusedField, equals: weekKey)
-                    .onChange(of: focusedField.wrappedValue) { oldValue, newValue in
-                        if oldValue == weekKey && newValue != weekKey {
-                            saveGoal()
+                    if goal != nil {
+                        if isGoalAchieved {
+                            Image(systemName: "checkmark.circle")
+                                .foregroundStyle(.tint)
+                        } else {
+                            Image(systemName: "xmark.circle")
+                                .foregroundStyle(.white)
                         }
                     }
-                    .onSubmit {
-                        saveGoal()
-                    }
-            } else if let goal = effectiveGoal {
-                Text(String(format: "%.0f", goal))
+                }
+                Text(String(format: "Actual: %.1f km", week.distanceInKm))
+                    .font(.caption)
                     .foregroundStyle(.secondary)
-                    .frame(width: 100, alignment: .trailing)
-            } else {
-                Text("—")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 100, alignment: .trailing)
             }
+            Spacer()
+            Text(goal.map { String(format: "%.0f", $0) } ?? "—")
+                .foregroundStyle(.secondary)
         }
-    }
-    
-    // MARK: Persistence
-    
-    private func saveGoal() {
-        guard let text = draft.text else { return }
-        
-        if text.isEmpty {
-            goalManager.setGoal(for: week.weekStartDate, goal: nil)
-        } else if let goalValue = Double(text), goalValue > 0 {
-            goalManager.setGoal(for: week.weekStartDate, goal: goalValue)
-        }
-        
-        draft.text = nil
     }
 }
