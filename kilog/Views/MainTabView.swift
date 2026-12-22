@@ -57,7 +57,12 @@ struct MainTabView: View {
             }
             
             Tab("Races", systemImage: "flag.fill", value: .races) {
-                RaceView(raceManager: raceManager)
+                RaceView(
+                    raceManager: raceManager,
+                    healthKitManager: healthKitManager,
+                    historyStore: historyStore,
+                    settingsManager: settingsManager
+                )
             }
             
             Tab("Settings", systemImage: "gearshape", value: .settings) {

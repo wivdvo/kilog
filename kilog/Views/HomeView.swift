@@ -60,14 +60,15 @@ struct HomeView: View {
     }
 
     // Auto-detected day types for the current activity. Running flags mostly-
-    // hiking and mostly-walking days; cycling flags mostly-indoor days with the
-    // same orange circle used for hikes.
+    // hiking and mostly-walking days, and days with a race from the Races tab;
+    // cycling flags mostly-indoor days with the same orange circle used for hikes.
     private var autoTypes: [Date: DayType] {
         var map: [Date: DayType] = [:]
         switch activity {
         case .run:
             for date in healthKitManager.autoHikeDates { map[date] = .hike }
             for date in healthKitManager.autoWalkDates { map[date] = .walk }
+            for date in raceManager.raceDays { map[date] = .race }
         case .bike:
             for date in healthKitManager.autoIndoorCycleDates { map[date] = .hike }
         }

@@ -81,14 +81,7 @@ struct HistoryView: View {
     }
 
     private var configuration: HistoryConfiguration? {
-        guard healthKitManager.isAuthorized, let end = healthKitManager.windowStart else { return nil }
-        return HistoryConfiguration(
-            includeRunning: settingsManager.includeRunning,
-            includeCycling: settingsManager.includeCycling,
-            includeHiking: settingsManager.includeHiking,
-            includeWalking: settingsManager.includeWalking,
-            end: end
-        )
+        HistoryConfiguration(healthKitManager: healthKitManager, settingsManager: settingsManager)
     }
 
     // The two sources never overlap: older ones end where the Overview begins.

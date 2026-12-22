@@ -17,6 +17,20 @@ struct HistoryConfiguration: Equatable {
     let end: Date
 }
 
+extension HistoryConfiguration {
+    /// Nil until the Overview's weeks have loaded.
+    init?(healthKitManager: HealthKitManager, settingsManager: SettingsManager) {
+        guard healthKitManager.isAuthorized, let end = healthKitManager.windowStart else { return nil }
+        self.init(
+            includeRunning: settingsManager.includeRunning,
+            includeCycling: settingsManager.includeCycling,
+            includeHiking: settingsManager.includeHiking,
+            includeWalking: settingsManager.includeWalking,
+            end: end
+        )
+    }
+}
+
 // MARK: - History Store
 
 /// Loads workouts older than the Overview's window and, only while a heart
