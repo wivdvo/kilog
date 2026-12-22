@@ -17,7 +17,8 @@ import Foundation
 /// Merges favour keeping data over losing it: dictionaries and collections are
 /// unioned (cloud wins on a per-entry conflict), scalars take the cloud value
 /// when present. A union would undo deletions, so those are synced as data:
-/// removed goals are stored as 0, and deleted races are listed by id.
+/// removed goals are stored as 0, removed training sessions as an empty
+/// dictionary, and deleted races are listed by id.
 @MainActor
 final class CloudSyncManager {
     static let store = NSUbiquitousKeyValueStore.default
@@ -55,6 +56,7 @@ final class CloudSyncManager {
     private weak var cyclingWeeklyGoalManager: WeeklyGoalManager?
     private weak var raceManager: RaceManager?
     private weak var settingsManager: SettingsManager?
+    private weak var trainingPlanManager: TrainingPlanManager?
 
     private var observer: NSObjectProtocol?
     private var cloudNeedsSynchronization = false
@@ -66,13 +68,15 @@ final class CloudSyncManager {
         weeklyGoalManager: WeeklyGoalManager,
         cyclingWeeklyGoalManager: WeeklyGoalManager,
         raceManager: RaceManager,
-        settingsManager: SettingsManager
+        settingsManager: SettingsManager,
+        trainingPlanManager: TrainingPlanManager
     ) {
         self.dayTypeManager = dayTypeManager
         self.weeklyGoalManager = weeklyGoalManager
         self.cyclingWeeklyGoalManager = cyclingWeeklyGoalManager
         self.raceManager = raceManager
         self.settingsManager = settingsManager
+        self.trainingPlanManager = trainingPlanManager
 
         if observer == nil {
             observer = NotificationCenter.default.addObserver(
@@ -124,6 +128,7 @@ final class CloudSyncManager {
         // Deletions first: merging the races relies on the complete list.
         mergeStringSet(key: deletedRacesKey)
         let racesChanged = mergeRaces(key: racesKey)
+        let sessionsChanged = mergeDictionary(key: TrainingPlanManager.sessionsKey)
         let settingsChanged = settingKeys.map { mergeScalar(key: $0) }.contains(true)
 
         if cloudNeedsSynchronization {
@@ -136,6 +141,7 @@ final class CloudSyncManager {
         if runningGoalsChanged { weeklyGoalManager?.reload() }
         if cyclingGoalsChanged { cyclingWeeklyGoalManager?.reload() }
         if racesChanged { raceManager?.reload() }
+        if sessionsChanged { trainingPlanManager?.reload() }
         if settingsChanged { settingsManager?.reload() }
     }
 
