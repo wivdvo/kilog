@@ -32,7 +32,7 @@ nonisolated extension ActivityMode: AppEnum {
     ]
 }
 
-nonisolated struct SelectActivityIntent: WidgetConfigurationIntent {
+struct SelectActivityIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Activity"
 
     @Parameter(title: "Activity", default: .run)

@@ -7,7 +7,7 @@
 
 /// The kind of activity the overview is currently showing. Running and cycling
 /// have independent data and day-type assignments.
-nonisolated enum ActivityMode: String, CaseIterable {
+nonisolated enum ActivityMode: String, CaseIterable, Sendable {
     case run
     case bike
 
