@@ -221,6 +221,46 @@ struct StartupTests {
         #expect(manager.recentWorkouts[.bike] == nil)
     }
 
+    @Test func onlyALoadWithoutAnyDistanceCountsAsFindingNone() async {
+        var samples: [HKWorkout] = []
+        let manager = HealthKitManager(
+            healthAvailable: { true }, authorizationStatus: { .unnecessary },
+            queryWorkouts: { _, _, _ in samples })
+        #expect(!manager.foundNoDistance)
+        await manager.activate()
+        #expect(manager.foundNoDistance)
+        samples = [workout(km: 0)]
+        await manager.activate()
+        #expect(manager.foundNoDistance)
+        samples = [workout()]
+        await manager.activate()
+        #expect(!manager.foundNoDistance)
+    }
+
+    @Test func oneActivityWithDistanceIsEnoughToHaveFoundSome() {
+        let monday = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        func week(_ km: Double) -> WeeklyMileage {
+            WeeklyMileage(weekStartDate: monday, weekEndDate: monday.addingTimeInterval(7 * 86_400), distanceInKm: km)
+        }
+        let manager = HealthKitManager(healthAvailable: { true })
+        manager.weeklyMileage = [week(0)]
+        manager.cyclingWeeklyMileage = [week(30)]
+        #expect(!manager.foundNoDistance)
+        manager.cyclingWeeklyMileage = [week(0)]
+        #expect(manager.foundNoDistance)
+    }
+
+    @Test func turningOffEveryActivityIsNotFindingNone() async {
+        let manager = HealthKitManager(
+            healthAvailable: { true }, authorizationStatus: { .unnecessary },
+            queryWorkouts: { _, _, _ in [] })
+        manager.includeRunning = false
+        manager.includeCycling = false
+        await manager.activate()
+        #expect(manager.hasLoadedOnce)
+        #expect(!manager.foundNoDistance)
+    }
+
     @Test func transientColdLoadFailureRetriesAndRecovers() async {
         var calls = 0
         let sample = workout()

@@ -131,6 +131,14 @@ final class HealthKitManager {
             if !hasLoadedOnce { accessState = .failed }
         }
     }
+
+    /// True when the loaded weeks hold no distance for any activity. Either
+    /// there are none, or read access is off: HealthKit doesn't say which.
+    var foundNoDistance: Bool {
+        let weeks = weeklyMileage + cyclingWeeklyMileage
+        return !weeks.isEmpty && weeks.allSatisfy { $0.distanceInKm == 0 }
+    }
+
     /// The weekly totals for the given activity.
     func weeklyMileage(for activity: ActivityMode) -> [WeeklyMileage] {
         activity == .bike ? cyclingWeeklyMileage : weeklyMileage

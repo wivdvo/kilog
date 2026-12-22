@@ -117,6 +117,12 @@ final class HistoryStore {
         }
     }
 
+    /// Reads the workouts again even if this configuration is already loaded.
+    func reload(_ configuration: HistoryConfiguration) async {
+        loadedConfiguration = nil
+        await load(configuration)
+    }
+
     private func fetch(_ configuration: HistoryConfiguration) async throws -> [ActivityMode: [WorkoutSummary]] {
         let runningPredicate = HealthKitManager.runningActivityPredicate(
             includeHiking: configuration.includeHiking,

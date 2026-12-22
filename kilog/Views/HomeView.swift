@@ -109,21 +109,6 @@ struct HomeView: View {
         }
     }
     
-    // MARK: Helpers
-    
-    private func raceCountdownText(days: Int) -> String {
-        if days == 0 {
-            return "Race Day!"
-        } else if days == 1 {
-            return "1 day"
-        } else if days <= 14 {
-            return "\(days) days"
-        } else {
-            let weeks = days / 7
-            return weeks == 1 ? "1 week" : "\(weeks) weeks"
-        }
-    }
-    
     // MARK: Body
 
     // The main scrolling content, shown once the first load has completed (or
@@ -147,7 +132,7 @@ struct HomeView: View {
                     }
                     if let race = raceManager.soonestUpcomingRace {
                         if showActivityPicker { Spacer() }
-                        Text(raceCountdownText(days: raceManager.daysUntil(race)))
+                        Text(raceManager.countdownText(for: race))
                             .font(.title2)
                             .foregroundStyle(.secondary)
                     }
@@ -161,6 +146,9 @@ struct HomeView: View {
                             Button("Retry") { Task { await healthKitManager.activate() } }
                         }
                         .foregroundStyle(.secondary)
+                    }
+                    if healthKitManager.foundNoDistance {
+                        NoDistanceHint()
                     }
                     // Goal Setting Banner
                     if shouldShowGoalBanner {
@@ -193,6 +181,11 @@ struct HomeView: View {
             }
             .padding()
             .cardGlows()
+        }
+        .refreshable {
+            // SwiftUI can cancel this action when the view updates mid-refresh,
+            // so the work runs in a task of its own.
+            await Task { await healthKitManager.activate() }.value
         }
     }
 
@@ -425,6 +418,32 @@ struct GoalBannerView: View {
         .padding()
         .glowCard()
         .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}
+
+// MARK: - No Distance Hint
+
+/// Shown when Health returned no distance. Refused read access looks the same
+/// as having no workouts, so this only says where to check.
+private struct NoDistanceHint: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "heart.text.square")
+                .font(.title2)
+                .foregroundStyle(.tint)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("No distance in the last 16 weeks")
+                    .font(.headline)
+                Text("If you expected to see workouts, check what kilog may read. In the Health app, open your profile, tap Apps under Privacy, then kilog.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .glowCard()
+        .accessibilityElement(children: .combine)
     }
 }
 

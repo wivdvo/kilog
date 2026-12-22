@@ -25,4 +25,16 @@ struct PaceCalculatorTests {
         #expect(PaceCalculator.format(59.6) == "1:00")
         #expect(PaceCalculator.format(3599.5) == "1:00:00")
     }
+
+    @Test func aTypedDistanceMatchesTheOnesThatReadTheSame() {
+        typealias Distance = PaceCalculatorView.RaceDistance
+        #expect(Distance.custom(15).matches(15))
+        #expect(!Distance.custom(15).matches(15.5))
+        // Shown with two decimals, so both read "15.12 km".
+        #expect(Distance.custom(15.123).matches(15.124))
+        // The built-in distances can't be added again either.
+        #expect(Distance.fiveK.matches(5))
+        #expect(Distance.marathon.matches(42.195))
+        #expect(!Distance.halfMarathon.matches(21.1))
+    }
 }

@@ -40,6 +40,37 @@ struct HistoryStoreTests {
         #expect(!store.isLoading)
     }
 
+    @Test func reloadReadsLoadedWorkoutsAgain() async {
+        var workouts = [workout(startingAt: end.addingTimeInterval(-86_400))]
+        let store = HistoryStore(queryWorkouts: { _, _, _ in workouts })
+        await store.load(config(cycling: false))
+        workouts.append(workout(startingAt: end.addingTimeInterval(-2 * 86_400)))
+        await store.load(config(cycling: false))
+        #expect(store.olderWorkouts[.run]?.count == 1)
+        await store.reload(config(cycling: false))
+        #expect(store.olderWorkouts[.run]?.count == 2)
+    }
+
+    @Test func failedReloadKeepsWorkoutsAndTheNextLoadRetries() async {
+        var fail = false
+        var calls = 0
+        let run = workout(startingAt: end.addingTimeInterval(-86_400))
+        let store = HistoryStore(queryWorkouts: { _, _, _ in
+            calls += 1
+            if fail { throw Failure.unavailable }
+            return [run]
+        })
+        await store.load(config(cycling: false))
+        fail = true
+        await store.reload(config(cycling: false))
+        #expect(store.error != nil)
+        #expect(store.olderWorkouts[.run]?.count == 1)
+        fail = false
+        await store.load(config(cycling: false))
+        #expect(store.error == nil)
+        #expect(calls == 3)
+    }
+
     @Test func changedSettingsReplaceTheLoadedWorkouts() async {
         var includeHike = false
         let run = workout(startingAt: end.addingTimeInterval(-86_400))
