@@ -60,9 +60,9 @@ struct CardGlow: View {
 
     static let cornerRadius: CGFloat = 24
     static let blurRadius: CGFloat = 50
-    /// Half of Health's 25 %: green is a much lighter color than Health's blue and red,
-    /// so this gives about the same brightness beside a card.
-    static let accentOpacity = 0.125
+    /// Two thirds of Health's 25 %: green is a much lighter color than Health's blue and
+    /// red, so the full strength looks too bright.
+    static let accentOpacity = 0.25 * 2 / 3
     /// Signals stay a little stronger, so that red and violet can be told apart.
     static let signalOpacity = 0.18
     /// The apps' green (#669D34) at full brightness; the green itself turns murky on black.
