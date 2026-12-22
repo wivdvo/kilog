@@ -133,29 +133,6 @@ final class HealthKitManager {
             if !hasLoadedOnce { accessState = .failed }
         }
     }
-
-    /// Whether the permission sheet has been answered. HealthKit doesn't say how.
-    func hasRequestedAccess() async -> Bool {
-        guard healthAvailable() else { return false }
-        return (try? await authorizationStatus()) == .unnecessary
-    }
-
-    /// Refreshes while the app isn't on screen. Returns whether new totals were
-    /// published; a failure isn't shown, because the next activation loads again.
-    func refreshInBackground() async -> Bool {
-        guard await hasRequestedAccess() else { return false }
-        let updated = await fetchMileage()
-        if !updated, !isForeground { refreshError = nil }
-        return updated
-    }
-
-    func includeActivities(from settings: SettingsManager) {
-        includeRunning = settings.includeRunning
-        includeCycling = settings.includeCycling
-        includeHiking = settings.includeHiking
-        includeWalking = settings.includeWalking
-    }
-
     /// The weekly totals for the given activity.
     func weeklyMileage(for activity: ActivityMode) -> [WeeklyMileage] {
         activity == .bike ? cyclingWeeklyMileage : weeklyMileage
@@ -207,6 +184,28 @@ final class HealthKitManager {
     func refreshData() async -> Bool {
         guard isAuthorized else { return false }
         return await fetchMileage()
+    }
+
+    /// Whether the permission sheet has been answered. HealthKit doesn't say how.
+    func hasRequestedAccess() async -> Bool {
+        guard healthAvailable() else { return false }
+        return (try? await authorizationStatus()) == .unnecessary
+    }
+
+    /// Refreshes while the app isn't on screen. Returns whether new totals were
+    /// published; a failure isn't shown, because the next activation loads again.
+    func refreshInBackground() async -> Bool {
+        guard await hasRequestedAccess() else { return false }
+        let updated = await fetchMileage()
+        if !updated, !isForeground { refreshError = nil }
+        return updated
+    }
+
+    func includeActivities(from settings: SettingsManager) {
+        includeRunning = settings.includeRunning
+        includeCycling = settings.includeCycling
+        includeHiking = settings.includeHiking
+        includeWalking = settings.includeWalking
     }
 
     /// Share equivalent refreshes; replace an in-flight request when its
