@@ -12,30 +12,6 @@ struct RaceView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingAddRace = false
     
-    private func countdownText(for race: Race) -> String {
-        let days = raceManager.daysUntil(race)
-        if days == 0 {
-            return "Race Day!"
-        } else if days == 1 {
-            return "1 day"
-        } else if days <= 14 {
-            return "\(days) days"
-        } else {
-            let weeks = days / 7
-            if weeks <= 16 {
-                return weeks == 1 ? "1 week" : "\(weeks) weeks"
-            }
-            else {
-                let months = days / 30
-                if months == 1 {
-                    return "1 month"
-                } else {
-                    return "\(months) months"
-                }
-            }
-        }
-    }
-    
     var body: some View {
         NavigationStack {
             Form {
@@ -62,7 +38,7 @@ struct RaceView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Text(countdownText(for: race))
+                                Text(raceManager.countdownText(for: race))
                                     .font(.subheadline)
                                     .foregroundStyle(.tint)
                             }
@@ -212,6 +188,11 @@ struct PaceCalculatorView: View {
                 return "\(formatted) km"
             }
         }
+
+        /// Whether `km` would be listed as this same distance.
+        func matches(_ km: Double) -> Bool {
+            distanceKm == km || label == RaceDistance.custom(km).label
+        }
     }
 
     @AppStorage("paceCalculatorDistance") private var selectedDistance: RaceDistance = .fiveK
@@ -245,13 +226,34 @@ struct PaceCalculatorView: View {
 
     private var allDistances: [RaceDistance] {
         var distances: [RaceDistance] = [.fiveK, .tenK, .halfMarathon, .marathon]
-        for d in customDistances {
+        // Older versions could store the same distance twice.
+        for d in customDistances where !distances.contains(.custom(d)) {
             distances.append(.custom(d))
         }
         if case .custom(let km) = selectedDistance, !customDistances.contains(km) {
             distances.append(.custom(km))
         }
         return distances
+    }
+
+    private func saveCustomDistances(_ distances: [Double]) {
+        customDistances = distances
+        UserDefaults.standard.set(distances, forKey: "paceCalculatorCustomDistances")
+    }
+
+    /// Selects the distance, adding it first unless it's already listed.
+    private func addCustomDistance(_ km: Double) {
+        if let listed = allDistances.first(where: { $0.matches(km) }) {
+            selectedDistance = listed
+        } else {
+            saveCustomDistances(customDistances + [km])
+            selectedDistance = .custom(km)
+        }
+    }
+
+    private func deleteCustomDistance(_ km: Double) {
+        saveCustomDistances(customDistances.filter { $0 != km })
+        selectedDistance = .fiveK
     }
 
     private var placeholderText: String {
@@ -314,6 +316,14 @@ struct PaceCalculatorView: View {
                 Button("Add Custom Distance...") {
                     customDistanceText = ""
                     showingCustomInput = true
+                }
+
+                if case .custom(let km) = selectedDistance {
+                    Button("Delete \(selectedDistance.label)", role: .destructive) {
+                        withAnimation { deleteCustomDistance(km) }
+                    }
+                    // The app tint would otherwise override the destructive red.
+                    .tint(.red)
                 }
             }
 
@@ -430,9 +440,7 @@ struct PaceCalculatorView: View {
                 .keyboardType(.decimalPad)
             Button("Add") {
                 if let km = PaceCalculator.distance(from: customDistanceText) {
-                    customDistances.append(km)
-                    UserDefaults.standard.set(customDistances, forKey: "paceCalculatorCustomDistances")
-                    selectedDistance = .custom(km)
+                    addCustomDistance(km)
                 }
             }
             Button("Cancel", role: .cancel) {}

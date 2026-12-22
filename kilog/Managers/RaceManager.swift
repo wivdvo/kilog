@@ -76,6 +76,20 @@ final class RaceManager {
         let components = calendar.dateComponents([.day], from: startOfToday, to: startOfRaceDay)
         return components.day ?? 0
     }
+
+    func countdownText(for race: Race) -> String {
+        Self.countdownText(days: daysUntil(race))
+    }
+
+    /// The countdown every screen shows: days for two weeks, then whole weeks.
+    static func countdownText(days: Int) -> String {
+        switch days {
+        case 0: return "Race Day!"
+        case 1: return "1 day"
+        case ...14: return "\(days) days"
+        default: return "\(days / 7) weeks"
+        }
+    }
     
     func refresh() {
         // Reassigning the observed `races` array nudges SwiftUI to re-evaluate

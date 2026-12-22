@@ -53,6 +53,8 @@ struct HistoryView: View {
     @State private var pointsByMetric: [HistoryMetric: [HistoryPoint]] = [:]
     @State private var now = Date()
     @State private var isEditing = false
+    // Pulling to refresh has its own spinner.
+    @State private var isPullRefreshing = false
 
     // MARK: Derived State
 
@@ -161,6 +163,14 @@ struct HistoryView: View {
         pointsByMetric = result
     }
 
+    /// Reads the recent weeks and the older workouts again.
+    private func refresh() async {
+        isPullRefreshing = true
+        defer { isPullRefreshing = false }
+        await healthKitManager.activate()
+        if let configuration { await historyStore.reload(configuration) }
+    }
+
     // MARK: Body
 
     var body: some View {
@@ -263,7 +273,7 @@ struct HistoryView: View {
 
                 controls
 
-                if historyStore.isLoading {
+                if historyStore.isLoading && !isPullRefreshing {
                     HStack(spacing: 8) {
                         ProgressView()
                         Text("Loading older workouts…")
@@ -309,6 +319,11 @@ struct HistoryView: View {
             }
             .padding()
             .cardGlows()
+        }
+        .refreshable {
+            // SwiftUI can cancel this action when the view updates mid-refresh,
+            // so the work runs in a task of its own.
+            await Task { await refresh() }.value
         }
         .onChange(of: selection.map { interval.bucketStart(for: $0, calendar: calendar) }) { old, new in
             if old != nil && new != nil && old != new {
