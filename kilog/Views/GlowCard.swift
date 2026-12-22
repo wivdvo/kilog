@@ -9,9 +9,9 @@
 //  card a copy of its shape in the card's color at 25 %, blurred by 50 pt. That
 //  model reproduces the pixels around the cards to within about one step of 255.
 //
-//  Two deliberate differences: these apps have one accent color, so every card
-//  glows in it, and overlapping glows don't add up, so the gap between two cards is
-//  as bright as the side of one card.
+//  Three deliberate differences: the glow is weaker, because these colors are lighter
+//  than Health's. The apps have one accent color, so every card glows in it. And overlapping
+//  glows don't add up, so the gap between two cards is as bright as the side of one.
 //
 //  Another color is a signal, such as a warning or a trail grade. Red or orange over
 //  green turns olive, so a signal's glow replaces the green around its card instead
@@ -56,16 +56,21 @@ nonisolated private struct CardEdge: ShapeStyle {
 /// The light a card casts on the background. Size it like the card.
 struct CardGlow: View {
     var color = CardGlow.accent
+    var opacity = CardGlow.accentOpacity
 
     static let cornerRadius: CGFloat = 24
     static let blurRadius: CGFloat = 50
-    static let opacity = 0.25
+    /// Half of Health's 25 %: green is a much lighter color than Health's blue and red,
+    /// so this gives about the same brightness beside a card.
+    static let accentOpacity = 0.125
+    /// Signals stay a little stronger, so that red and violet can be told apart.
+    static let signalOpacity = 0.18
     /// The apps' green (#669D34) at full brightness; the green itself turns murky on black.
     static let accent = Color(red: 166 / 255, green: 255 / 255, blue: 84 / 255)
 
     var body: some View {
         RoundedRectangle(cornerRadius: Self.cornerRadius)
-            .fill(color.opacity(Self.opacity))
+            .fill(color.opacity(opacity))
             .blur(radius: Self.blurRadius)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -96,7 +101,7 @@ private struct CardGlows: View {
             }
             ForEach(sources.indices, id: \.self) { index in
                 if let signal = sources[index].signal {
-                    CardGlow(color: fullBrightness(signal)).placed(in: sources[index].frame)
+                    CardGlow(color: fullBrightness(signal), opacity: CardGlow.signalOpacity).placed(in: sources[index].frame)
                 }
             }
         }
@@ -117,7 +122,7 @@ private struct CardGlows: View {
             }
             ZStack {
                 backdrop
-                Rectangle().fill(CardGlow.accent.opacity(CardGlow.opacity / 2)).padding(-reach)
+                Rectangle().fill(CardGlow.accent.opacity(CardGlow.accentOpacity / 2)).padding(-reach)
             }
             .compositingGroup()
             .blendMode(environment.colorScheme == .dark ? .darken : .lighten)
