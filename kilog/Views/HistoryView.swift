@@ -94,6 +94,13 @@ struct HistoryView: View {
         (historyStore.olderWorkouts[activity] ?? []) + (healthKitManager.recentWorkouts[activity] ?? [])
     }
 
+    // Nil until the older workouts are in, because the recent weeks alone would
+    // show a total that is too low.
+    private var yearTotals: YearTotals? {
+        guard historyStore.olderWorkouts[activity] != nil, historyStore.error == nil else { return nil }
+        return YearTotals(workouts: workouts, activity: activity, now: Date(), calendar: calendar)
+    }
+
     private var interval: HistoryInterval {
         intervalOverride ?? window.defaultInterval
     }
@@ -251,6 +258,8 @@ struct HistoryView: View {
                         .fixedSize()
                     }
                 }
+
+                YearTotalsCard(totals: yearTotals, activity: activity, now: Date(), calendar: calendar)
 
                 controls
 
