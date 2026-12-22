@@ -289,7 +289,7 @@ struct HistoryView: View {
                         domain: domainStart...now,
                         visibleLength: visibleLength,
                         visibleRange: scrollX...scrollX.addingTimeInterval(visibleLength),
-                        color: settingsManager.primaryColor,
+                        color: color(for: card.metric),
                         needsHeartRateAccess: card.metric == .heartRate && historyStore.heartRateAccess == .needsRequest,
                         heartRateAccessFailed: historyStore.heartRateAccessError != nil,
                         requestHeartRateAccess: { Task { await historyStore.requestHeartRateAccess() } },
@@ -299,11 +299,21 @@ struct HistoryView: View {
                 }
             }
             .padding()
+            .cardGlows()
         }
         .onChange(of: selection.map { interval.bucketStart(for: $0, calendar: calendar) }) { old, new in
             if old != nil && new != nil && old != new {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
+        }
+    }
+
+    /// The color of a metric's chart and of the glow around its card.
+    private func color(for metric: HistoryMetric) -> Color {
+        switch metric {
+        case .distance, .count, .longest: settingsManager.primaryColor
+        case .time, .pace: settingsManager.hikeColor
+        case .heartRate: .pink
         }
     }
 
@@ -414,7 +424,7 @@ private struct HistoryMetricCard: View {
                             .foregroundStyle(.secondary)
                     }
                     Button("Allow Heart Rate", action: requestHeartRateAccess)
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.borderedProminent)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
@@ -423,7 +433,8 @@ private struct HistoryMetricCard: View {
                 footer
             }
         }
-        .glassCard()
+        .padding()
+        .glowCard(color)
     }
 
     private var chart: some View {
@@ -552,7 +563,6 @@ private struct HistoryCardEditor: View {
             List {
                 ForEach(cards) { card in
                     Text(card.metric.title(for: activity))
-                        .listRowBackground(Color.cardFill)
                 }
                 .onMove { cards.move(fromOffsets: $0, toOffset: $1) }
                 .onDelete { cards.remove(atOffsets: $0) }

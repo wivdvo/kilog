@@ -77,6 +77,7 @@ struct WeeklyGoalsView: View {
     var showDoneButton: Bool = false
     
     @State private var allWeeksForGoalSetting: [GoalWeek] = []
+    @State private var streakRow = GlowingRow()
     @FocusState private var focusedField: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -147,6 +148,8 @@ struct WeeklyGoalsView: View {
         List {
             Section {
                 GoalStreakSummary(weeklyMileage: weeklyMileage, goalManager: goalManager, activity: activity)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { streakRow.frame = $0 }
+                    .onDisappear { streakRow.frame = nil }
             } header: {
                 Text("Goal Streak (weeks)")
             }
@@ -155,7 +158,6 @@ struct WeeklyGoalsView: View {
                 Text("Set weekly distance goals for each week. Goals will appear as diamonds on your mileage chart.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .listRowBackground(Color.cardFill)
             }
             
             Section {
@@ -169,7 +171,6 @@ struct WeeklyGoalsView: View {
                         isFutureWeek: week.weekStartDate > Date(),
                         isEditable: isWeekEditable(week)
                     )
-                    .listRowBackground(Color.cardFill)
                 }
             } header: {
                 HStack {
@@ -183,8 +184,9 @@ struct WeeklyGoalsView: View {
         .navigationTitle("Weekly Goals")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
-        // Transparent, so GoalsView's full-screen gradient runs behind the picker and list.
+        // Transparent, so GoalsView's background runs behind the picker and list.
         .scrollContentBackground(.hidden)
+        .background { RowGlow(row: streakRow) }
         .onTapGesture {
             focusedField = nil
         }
@@ -214,6 +216,31 @@ struct WeeklyGoalsView: View {
     }
 }
 
+/// Where the streak's row is on screen. List rows can't hand anchors to the views
+/// around the list, so the row reports its frame here. It is a class so that
+/// scrolling redraws only the glow, not the list.
+@MainActor
+@Observable
+private final class GlowingRow {
+    var frame: CGRect?
+}
+
+/// The glow of the streak's row, behind the list.
+private struct RowGlow: View {
+    let row: GlowingRow
+
+    var body: some View {
+        GeometryReader { proxy in
+            if let frame = row.frame {
+                let origin = proxy.frame(in: .global).origin
+                CardGlow(color: SettingsManager.defaultPrimaryColor)
+                    .frame(width: frame.width, height: frame.height)
+                    .position(x: frame.midX - origin.x, y: frame.midY - origin.y)
+            }
+        }
+    }
+}
+
 // Streaks observe the goal model independently of the list's editing state.
 private struct GoalStreakSummary: View {
     let weeklyMileage: [WeeklyMileage]
@@ -233,7 +260,6 @@ private struct GoalStreakSummary: View {
     var body: some View {
         streakView
             .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.cardFill)
     }
 
     private var streakView: GoalStreakView {

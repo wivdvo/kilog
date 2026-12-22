@@ -45,11 +45,8 @@ struct RaceView: View {
                     } label: {
                         Label("Pace Calculator", systemImage: "stopwatch")
                     }
-                    .listRowBackground(Color.cardFill)
                 }
 
-                // A custom row background would give swiped rows a square edge, so
-                // the race rows keep the system one.
                 let upcoming = raceManager.upcomingRaces
                 let past = raceManager.pastRaces.reversed()
 
@@ -313,13 +310,11 @@ struct PaceCalculatorView: View {
                         Text(distance.label).tag(distance)
                     }
                 }
-                .listRowBackground(Color.cardFill)
 
                 Button("Add Custom Distance...") {
                     customDistanceText = ""
                     showingCustomInput = true
                 }
-                .listRowBackground(Color.cardFill)
             }
 
             Section {
@@ -404,7 +399,6 @@ struct PaceCalculatorView: View {
                     }
                     .frame(maxWidth: .infinity)
                 }
-                .listRowBackground(Color.cardFill)
 
                 Button {
                     pinCurrentResult()
@@ -412,7 +406,6 @@ struct PaceCalculatorView: View {
                     Label("Pin Result", systemImage: "pin")
                 }
                 .disabled(!canPin)
-                .listRowBackground(Color.cardFill)
             }
 
             if !pinnedResults.isEmpty {
@@ -485,7 +478,6 @@ private struct PinnedResultsSection: View {
                     // The app tint would otherwise override the destructive red.
                     .tint(.red)
                 }
-                .listRowBackground(Color.cardFill)
             }
         }
     }
@@ -503,10 +495,8 @@ struct AddRaceView: View {
         NavigationStack {
             Form {
                 TextField("Race Name", text: $raceName)
-                    .listRowBackground(Color.cardFill)
                 
                 DatePicker("Date", selection: $raceDate, in: Date()..., displayedComponents: .date)
-                    .listRowBackground(Color.cardFill)
             }
             .navigationTitle("Add Race")
             .navigationBarTitleDisplayMode(.inline)

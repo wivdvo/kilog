@@ -185,12 +185,14 @@ struct HomeView: View {
                         activity: activity,
                         autoTypes: autoTypes
                     )
-                    .glassCard()
+                    .padding()
+                    .glowCard(settingsManager.hikeColor)
                 } else {
                     HealthAccessPrompt(healthKitManager: healthKitManager)
                 }
             }
             .padding()
+            .cardGlows()
         }
     }
 
@@ -325,7 +327,8 @@ private struct WeeklyDistanceChart: View {
                 }
             }
         }
-        .glassCard()
+        .padding()
+        .glowCard(settingsManager.primaryColor)
     }
 }
 
@@ -406,7 +409,7 @@ struct GoalBannerView: View {
                     .font(.subheadline)
                     .fontWeight(.semibold)
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.borderedProminent)
 
             Button {
                 withAnimation {
@@ -419,7 +422,8 @@ struct GoalBannerView: View {
             }
             .buttonStyle(.plain)
         }
-        .glassCard()
+        .padding()
+        .glowCard(SettingsManager.defaultPrimaryColor)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 }
@@ -453,7 +457,7 @@ private struct HealthAccessPrompt: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(healthKitManager.isRequestingAuthorization)
             if let error = healthKitManager.authorizationError {

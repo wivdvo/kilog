@@ -75,7 +75,7 @@ struct MainTabView: View {
         // iOS 27 changed the navigation bar's default scroll edge effect from
         // .soft to .hard (a sharp cutoff with a dividing line). Pin it back to
         // .soft so content fades smoothly under the top bar, matching the
-        // iOS 26 look and blending with the app's fixed gray background.
+        // iOS 26 look and blending with the app's flat background.
         .scrollEdgeEffectStyle(.soft, for: .top)
     }
 }
