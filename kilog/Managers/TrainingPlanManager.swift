@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import HealthKit
 import Observation
 
 // MARK: - Training Plan Manager
