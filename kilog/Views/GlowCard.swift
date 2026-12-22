@@ -85,9 +85,18 @@ private struct CardGlows: View {
     var body: some View {
         ZStack {
             accentGlows
+            // All clearings first, so that one signal never clears another's glow.
+            ForEach(sources.indices, id: \.self) { index in
+                if sources[index].signal != nil {
+                    RoundedRectangle(cornerRadius: CardGlow.cornerRadius)
+                        .fill(BaseColor())
+                        .blur(radius: 20)
+                        .placed(in: clearing(around: sources[index].frame))
+                }
+            }
             ForEach(sources.indices, id: \.self) { index in
                 if let signal = sources[index].signal {
-                    signalGlow(signal, frame: sources[index].frame)
+                    CardGlow(color: fullBrightness(signal)).placed(in: sources[index].frame)
                 }
             }
         }
@@ -114,15 +123,6 @@ private struct CardGlows: View {
             .blendMode(environment.colorScheme == .dark ? .darken : .lighten)
         }
         .compositingGroup()
-    }
-
-    @ViewBuilder
-    private func signalGlow(_ color: Color, frame: CGRect) -> some View {
-        RoundedRectangle(cornerRadius: CardGlow.cornerRadius)
-            .fill(BaseColor())
-            .blur(radius: 20)
-            .placed(in: clearing(around: frame))
-        CardGlow(color: fullBrightness(color)).placed(in: frame)
     }
 
     /// Where a signal clears the other glows: a little past the next card above and
