@@ -52,6 +52,8 @@ final class HealthKitManager {
     var isLoading = false
     // Only a successful, fully published fetch can end the initial loading state.
     var hasLoadedOnce = false
+    // When the totals above were last read successfully.
+    @ObservationIgnored private(set) var lastRefresh: Date?
     @ObservationIgnored var includeRunning: Bool = true
     @ObservationIgnored var includeCycling: Bool = true
     @ObservationIgnored var includeHiking: Bool = true
@@ -192,6 +194,28 @@ final class HealthKitManager {
         return await fetchMileage()
     }
 
+    /// Whether the permission sheet has been answered. HealthKit doesn't say how.
+    func hasRequestedAccess() async -> Bool {
+        guard healthAvailable() else { return false }
+        return (try? await authorizationStatus()) == .unnecessary
+    }
+
+    /// Refreshes while the app isn't on screen. Returns whether new totals were
+    /// published; a failure isn't shown, because the next activation loads again.
+    func refreshInBackground() async -> Bool {
+        guard await hasRequestedAccess() else { return false }
+        let updated = await fetchMileage()
+        if !updated, !isForeground { refreshError = nil }
+        return updated
+    }
+
+    func includeActivities(from settings: SettingsManager) {
+        includeRunning = settings.includeRunning
+        includeCycling = settings.includeCycling
+        includeHiking = settings.includeHiking
+        includeWalking = settings.includeWalking
+    }
+
     /// Share equivalent refreshes; replace an in-flight request when its
     /// settings or calendar day changes. Only the accepted request assesses goals.
     @discardableResult
@@ -214,6 +238,7 @@ final class HealthKitManager {
                 try Task.checkCancellation()
                 self.refreshError = nil
                 self.hasLoadedOnce = true
+                self.lastRefresh = Date()
                 self.refreshRevision += 1
                 published = true
             } catch {
