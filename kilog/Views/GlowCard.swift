@@ -10,8 +10,12 @@
 //  model reproduces the pixels around the cards to within about one step of 255.
 //
 //  Two deliberate differences: these apps have one accent color, so every card
-//  glows in it (mixing in other hues gave muddy gaps), and overlapping glows don't
-//  add up, so the gap between two cards is as bright as the side of one card.
+//  glows in it, and overlapping glows don't add up, so the gap between two cards is
+//  as bright as the side of one card.
+//
+//  Another color is a signal, such as a warning or a trail grade. Red or orange over
+//  green turns olive, so a signal's glow replaces the green around its card instead
+//  of mixing with it.
 //
 //  Cards are content, so they don't use Liquid Glass. Glass stays on the bars and
 //  on controls that float above the content (HIG, Materials).
@@ -51,46 +55,85 @@ nonisolated private struct CardEdge: ShapeStyle {
 
 /// The light a card casts on the background. Size it like the card.
 struct CardGlow: View {
+    var color = CardGlow.accent
+
     static let cornerRadius: CGFloat = 24
     static let blurRadius: CGFloat = 50
     static let opacity = 0.25
     /// The apps' green (#669D34) at full brightness; the green itself turns murky on black.
-    static let color = Color(red: 166 / 255, green: 255 / 255, blue: 84 / 255)
+    static let accent = Color(red: 166 / 255, green: 255 / 255, blue: 84 / 255)
 
     var body: some View {
         RoundedRectangle(cornerRadius: Self.cornerRadius)
-            .fill(Self.color.opacity(Self.opacity))
+            .fill(color.opacity(Self.opacity))
             .blur(radius: Self.blurRadius)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }
 
-/// The glows of several cards, limited to the brightness one card has at its edge.
-/// Halfway through a blurred edge half of the color is left, so that is the limit.
+/// The glows of several cards.
 private struct CardGlows: View {
-    let frames: [CGRect]
-    @Environment(\.colorScheme) private var colorScheme
+    struct Source {
+        let frame: CGRect
+        let signal: Color?
+    }
+
+    let sources: [Source]
+    @Environment(\.self) private var environment
 
     var body: some View {
         ZStack {
+            accentGlows
+            ForEach(sources.indices, id: \.self) { index in
+                if let signal = sources[index].signal {
+                    signalGlow(signal, frame: sources[index].frame)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Limited to the brightness one card has at its edge. Halfway through a blurred
+    /// edge half of the color is left, so that is the limit.
+    private var accentGlows: some View {
+        ZStack {
             // Blending needs an opaque backdrop as large as the glows reach.
             backdrop
-            ForEach(frames.indices, id: \.self) { index in
-                CardGlow()
-                    .frame(width: frames[index].width, height: frames[index].height)
-                    .position(x: frames[index].midX, y: frames[index].midY)
+            ForEach(sources.indices, id: \.self) { index in
+                if sources[index].signal == nil {
+                    CardGlow().placed(in: sources[index].frame)
+                }
             }
             ZStack {
                 backdrop
-                Rectangle().fill(CardGlow.color.opacity(CardGlow.opacity / 2)).padding(-reach)
+                Rectangle().fill(CardGlow.accent.opacity(CardGlow.opacity / 2)).padding(-reach)
             }
             .compositingGroup()
-            .blendMode(colorScheme == .dark ? .darken : .lighten)
+            .blendMode(environment.colorScheme == .dark ? .darken : .lighten)
         }
         .compositingGroup()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func signalGlow(_ color: Color, frame: CGRect) -> some View {
+        // Clears the other glows as far as the next card, and softly beyond it.
+        RoundedRectangle(cornerRadius: CardGlow.cornerRadius)
+            .fill(BaseColor())
+            .padding(-40)
+            .blur(radius: 20)
+            .placed(in: frame)
+        CardGlow(color: fullBrightness(color)).placed(in: frame)
+    }
+
+    /// Dark colors turn murky on black. A black grade has no hue to brighten: its card
+    /// stays without a glow.
+    private func fullBrightness(_ color: Color) -> Color {
+        let c = color.resolve(in: environment)
+        let brightest = max(c.red, c.green, c.blue)
+        guard brightest > 0.2 else { return .clear }
+        return Color(red: Double(c.red / brightest), green: Double(c.green / brightest), blue: Double(c.blue / brightest))
     }
 
     private var reach: CGFloat { CardGlow.blurRadius * 3 }
@@ -100,10 +143,22 @@ private struct CardGlows: View {
     }
 }
 
-nonisolated private struct CardBoundsKey: PreferenceKey {
-    static let defaultValue: [Anchor<CGRect>] = []
+private extension View {
+    func placed(in frame: CGRect) -> some View {
+        self.frame(width: frame.width, height: frame.height)
+            .position(x: frame.midX, y: frame.midY)
+    }
+}
 
-    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
+nonisolated private struct CardAnchor {
+    let bounds: Anchor<CGRect>
+    let signal: Color?
+}
+
+nonisolated private struct CardAnchorsKey: PreferenceKey {
+    static let defaultValue: [CardAnchor] = []
+
+    static func reduce(value: inout [CardAnchor], nextValue: () -> [CardAnchor]) {
         value += nextValue()
     }
 }
@@ -114,23 +169,24 @@ extension View {
     }
 
     /// Puts the view on a card whose glow bleeds into the background around it.
-    /// Needs `cardGlows()` on the container that holds the cards.
-    func glowCard() -> some View {
+    /// Needs `cardGlows()` on the container that holds the cards. Pass a `signal` color
+    /// only where the color tells something, such as a warning or a trail grade.
+    func glowCard(signal: Color? = nil) -> some View {
         background {
             RoundedRectangle(cornerRadius: CardGlow.cornerRadius)
                 .fill(CardFill())
                 .strokeBorder(CardEdge(), lineWidth: 1)
         }
-        .anchorPreference(key: CardBoundsKey.self, value: .bounds) { [$0] }
+        .anchorPreference(key: CardAnchorsKey.self, value: .bounds) { [CardAnchor(bounds: $0, signal: signal)] }
     }
 
     /// Draws the glow of every `glowCard` inside, below all of the cards, so that a
     /// glow never lands on a neighboring card. Apply it to the content of a scroll
     /// view: the glows then scroll with their cards.
     func cardGlows() -> some View {
-        backgroundPreferenceValue(CardBoundsKey.self) { bounds in
+        backgroundPreferenceValue(CardAnchorsKey.self) { cards in
             GeometryReader { proxy in
-                CardGlows(frames: bounds.map { proxy[$0] })
+                CardGlows(sources: cards.map { .init(frame: proxy[$0.bounds], signal: $0.signal) })
             }
         }
     }
