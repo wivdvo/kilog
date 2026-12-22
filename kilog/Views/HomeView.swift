@@ -186,7 +186,7 @@ struct HomeView: View {
                         autoTypes: autoTypes
                     )
                     .padding()
-                    .glowCard(.cardGlow)
+                    .glowCard()
                 } else {
                     HealthAccessPrompt(healthKitManager: healthKitManager)
                 }
@@ -328,7 +328,7 @@ private struct WeeklyDistanceChart: View {
             }
         }
         .padding()
-        .glowCard(.cardGlow)
+        .glowCard()
     }
 }
 
@@ -423,7 +423,7 @@ struct GoalBannerView: View {
             .buttonStyle(.plain)
         }
         .padding()
-        .glowCard(.cardGlow)
+        .glowCard()
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 }

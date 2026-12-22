@@ -425,7 +425,7 @@ private struct HistoryMetricCard: View {
             }
         }
         .padding()
-        .glowCard(.cardGlow)
+        .glowCard()
     }
 
     private var chart: some View {
