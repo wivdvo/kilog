@@ -12,11 +12,16 @@ struct Race: Identifiable, Codable, Equatable {
     let id: UUID
     var name: String
     var date: Date
+    // Optional, so races saved before these existed still load.
+    var distanceKm: Double?
+    var targetSeconds: Int?
     
-    init(id: UUID = UUID(), name: String, date: Date) {
+    init(id: UUID = UUID(), name: String, date: Date, distanceKm: Double? = nil, targetSeconds: Int? = nil) {
         self.id = id
         self.name = name
         self.date = date
+        self.distanceKm = distanceKm
+        self.targetSeconds = targetSeconds
     }
 }
 
@@ -26,10 +31,14 @@ struct Race: Identifiable, Codable, Equatable {
 @Observable
 final class RaceManager {
     private(set) var races: [Race] = []
+    // Results the user picked or typed in, by race. App Review guideline 5.1.3
+    // forbids health information in iCloud, so these stay on this device.
+    private(set) var resultChoices: [UUID: RaceResultChoice] = [:]
     
     private let userDefaultsKey = "races_v1"
     // Ids of deleted races, synced so that no device brings them back.
     private let deletedRacesKey = "deletedRaces_v1"
+    private let resultChoicesKey = "raceResultChoices_v1"
     static let maxRaces = 50
     
     init() {
@@ -53,12 +62,36 @@ final class RaceManager {
         return races.first { Calendar.current.startOfDay(for: $0.date) >= today }
     }
     
-    func addRace(name: String, date: Date) {
+    /// The start of each race day, except for races marked as having no result.
+    var raceDays: Set<Date> {
+        Set(races.filter { resultChoices[$0.id] != .noResult }.map { Calendar.current.startOfDay(for: $0.date) })
+    }
+
+    /// Races grouped by year, newest first.
+    static func byYear(_ races: [Race]) -> [(year: Int, races: [Race])] {
+        Dictionary(grouping: races) { Calendar.current.component(.year, from: $0.date) }
+            .sorted { $0.key > $1.key }
+            .map { (year: $0.key, races: $0.value.sorted { $0.date > $1.date }) }
+    }
+    
+    func addRace(_ race: Race) {
         guard races.count < Self.maxRaces else { return }
-        let race = Race(name: name, date: date)
         races.append(race)
         races.sort { $0.date < $1.date }
         saveToUserDefaults()
+    }
+
+    func updateRace(_ race: Race) {
+        guard let index = races.firstIndex(where: { $0.id == race.id }) else { return }
+        races[index] = race
+        races.sort { $0.date < $1.date }
+        saveToUserDefaults()
+    }
+
+    /// Nil goes back to the automatic result.
+    func setResultChoice(_ choice: RaceResultChoice?, for race: Race) {
+        resultChoices[race.id] = choice
+        saveResultChoices()
     }
     
     func removeRace(_ race: Race) {
@@ -67,6 +100,7 @@ final class RaceManager {
         UserDefaults.standard.set(deleted, forKey: deletedRacesKey)
         CloudSyncManager.store.set(deleted, forKey: deletedRacesKey)
         saveToUserDefaults()
+        if resultChoices.removeValue(forKey: race.id) != nil { saveResultChoices() }
     }
     
     func daysUntil(_ race: Race) -> Int {
@@ -115,7 +149,16 @@ final class RaceManager {
         }
     }
 
+    private func saveResultChoices() {
+        UserDefaults.standard.set(try? JSONEncoder().encode(resultChoices), forKey: resultChoicesKey)
+    }
+
     private func loadFromUserDefaults() {
+        if let data = UserDefaults.standard.data(forKey: resultChoicesKey),
+           let decoded = try? JSONDecoder().decode([UUID: RaceResultChoice].self, from: data) {
+            resultChoices = decoded
+        }
+
         if let data = UserDefaults.standard.data(forKey: userDefaultsKey),
            let decoded = try? JSONDecoder().decode([Race].self, from: data) {
             races = decoded.sorted { $0.date < $1.date }
