@@ -246,7 +246,7 @@ private struct RowGlow: View {
         GeometryReader { proxy in
             if let frame = row.frame {
                 let origin = proxy.frame(in: .global).origin
-                CardGlow(color: SettingsManager.defaultPrimaryColor)
+                CardGlow(color: .cardGlow)
                     .frame(width: frame.width, height: frame.height)
                     .position(x: frame.midX - origin.x, y: frame.midY - origin.y)
             }

@@ -289,7 +289,7 @@ struct HistoryView: View {
                         domain: domainStart...now,
                         visibleLength: visibleLength,
                         visibleRange: scrollX...scrollX.addingTimeInterval(visibleLength),
-                        color: color(for: card.metric),
+                        color: settingsManager.primaryColor,
                         needsHeartRateAccess: card.metric == .heartRate && historyStore.heartRateAccess == .needsRequest,
                         heartRateAccessFailed: historyStore.heartRateAccessError != nil,
                         requestHeartRateAccess: { Task { await historyStore.requestHeartRateAccess() } },
@@ -305,15 +305,6 @@ struct HistoryView: View {
             if old != nil && new != nil && old != new {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
-        }
-    }
-
-    /// The color of a metric's chart and of the glow around its card.
-    private func color(for metric: HistoryMetric) -> Color {
-        switch metric {
-        case .distance, .count, .longest: settingsManager.primaryColor
-        case .time, .pace: settingsManager.hikeColor
-        case .heartRate: .pink
         }
     }
 
@@ -434,7 +425,7 @@ private struct HistoryMetricCard: View {
             }
         }
         .padding()
-        .glowCard(color)
+        .glowCard(.cardGlow)
     }
 
     private var chart: some View {
