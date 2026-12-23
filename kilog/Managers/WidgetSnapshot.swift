@@ -16,6 +16,8 @@ nonisolated struct WidgetSnapshot: Codable, Equatable {
         let end: Date
         let distanceInKm: Double
         let goal: Double?
+        /// The goal that counts for the streak: the default one, if the user chose that.
+        let streakGoal: Double?
         let streak: Int
     }
 

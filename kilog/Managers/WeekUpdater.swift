@@ -96,9 +96,11 @@ private extension WeeklyGoalManager {
               let nextWeekEnd = Calendar.current.date(byAdding: .day, value: 7, to: week.weekEndDate) else { return nil }
         return [
             WidgetSnapshot.Week(start: week.weekStartDate, end: week.weekEndDate, distanceInKm: week.distanceInKm,
-                                goal: effectiveGoal(for: week.weekStartDate), streak: currentStreak),
+                                goal: effectiveGoal(for: week.weekStartDate),
+                                streakGoal: streakGoal(for: week.weekStartDate), streak: currentStreak),
             WidgetSnapshot.Week(start: week.weekEndDate, end: nextWeekEnd, distanceInKm: 0,
                                 goal: effectiveGoal(for: week.weekEndDate),
+                                streakGoal: streakGoal(for: week.weekEndDate),
                                 streak: streakAfterThisWeek(distanceInKm: week.distanceInKm))
         ]
     }

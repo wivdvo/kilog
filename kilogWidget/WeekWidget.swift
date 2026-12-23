@@ -51,7 +51,7 @@ nonisolated struct WeekEntry: TimelineEntry {
 
     static let sample = WeekEntry(
         date: .now, activity: .run,
-        week: WidgetSnapshot.Week(start: .now, end: .now, distanceInKm: 27.4, goal: 40, streak: 30))
+        week: WidgetSnapshot.Week(start: .now, end: .now, distanceInKm: 27.4, goal: 40, streakGoal: 40, streak: 30))
 }
 
 nonisolated struct WeekProvider: AppIntentTimelineProvider {

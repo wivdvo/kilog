@@ -52,6 +52,7 @@ final class WidgetSnapshotTests {
         let week = try #require(snapshot.week(at: Date(), for: .run))
         #expect(week.distanceInKm == 25)
         #expect(week.goal == 40)
+        #expect(week.streakGoal == 40)
         #expect(week.streak == 2)
         #expect(!snapshot.isOld(at: Date(), in: week))
     }
@@ -78,6 +79,16 @@ final class WidgetSnapshotTests {
         let snapshot = try await makeSnapshot(thisWeek: 5) { $0.setGoal(for: Date(), goal: nil) }
         #expect(snapshot.week(at: Date(), for: .run)?.goal == nil)
         #expect(snapshot.week(at: monday(weeksFromNow: 1), for: .run)?.streak == 2)
+    }
+
+    @Test func theStreakGoalIsTheDefaultWhenTheStreakUsesThat() async throws {
+        let snapshot = try await makeSnapshot(thisWeek: 25) {
+            $0.defaultWeeklyGoal = 20
+            $0.streakUsesDefaultGoalOnly = true
+        }
+        let week = try #require(snapshot.week(at: Date(), for: .run))
+        #expect(week.goal == 40)
+        #expect(week.streakGoal == 20)
     }
 
     @Test func showsTheOtherActivityWhenTheChosenOneIsOff() {

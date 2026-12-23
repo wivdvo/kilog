@@ -36,8 +36,9 @@ private struct WeekView: View {
     let oldUpdate: Date?
     @Environment(\.widgetFamily) private var family
 
+    /// Toward the streak's goal, like the line under the tree in the app.
     private var progress: Double {
-        guard let goal = week.goal else { return 0 }
+        guard let goal = week.streakGoal else { return 0 }
         return min(1, week.distanceInKm / goal)
     }
 
@@ -158,7 +159,7 @@ private struct StreakTreeImage: View {
 } timeline: {
     WeekEntry.sample
     WeekEntry(date: .now, activity: .bike,
-              week: WidgetSnapshot.Week(start: .now, end: .now, distanceInKm: 0, goal: nil, streak: 0),
+              week: WidgetSnapshot.Week(start: .now, end: .now, distanceInKm: 0, goal: nil, streakGoal: nil, streak: 0),
               oldUpdate: .now)
     WeekEntry(date: .now, activity: .run, week: nil)
 }
