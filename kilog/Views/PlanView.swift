@@ -27,6 +27,7 @@ struct PlanView: View {
     @State private var editedDay: EditedDay?
     // Counts the taps on days, to scroll to the card also when the same day is tapped again.
     @State private var dayTaps = 0
+    @State private var tallestDayCard: CGFloat = 0
 
     private let dayCardID = "dayCard"
 
@@ -65,18 +66,28 @@ struct PlanView: View {
                             .padding(.horizontal, 6)
                             .glowCard()
 
-                        if let movingFrom {
-                            moveBanner(for: planManager.sessions[movingFrom])
-                                .padding()
-                                .glowCard()
-                        } else {
-                            PlanDayCard(day: selected, plan: plan, planManager: planManager,
-                                        onEdit: { editedDay = EditedDay(day: selected) },
-                                        onMove: { movingFrom = selected })
-                                .padding()
-                                .glowCard()
-                                .id(dayCardID)
+                        Group {
+                            if let movingFrom {
+                                moveBanner(for: planManager.sessions[movingFrom])
+                                    .padding()
+                                    .glowCard()
+                            } else {
+                                PlanDayCard(day: selected, plan: plan, planManager: planManager,
+                                            onEdit: { editedDay = EditedDay(day: selected) },
+                                            onMove: { movingFrom = selected })
+                                    .padding()
+                                    .glowCard()
+                                    // Scrolled to with the card, for some space above the tab bar.
+                                    .padding(.bottom, 12)
+                                    .id(dayCardID)
+                                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                                        tallestDayCard = max(tallestDayCard, $0)
+                                    }
+                            }
                         }
+                        // The page doesn't get shorter with a smaller card: scrolled to its end,
+                        // the calendar would move under the finger.
+                        .frame(minHeight: tallestDayCard, alignment: .top)
                     }
                     .padding()
                     .cardGlows()
