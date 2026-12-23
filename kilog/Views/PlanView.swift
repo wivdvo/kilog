@@ -314,8 +314,8 @@ private struct PlanMonthGrid: View {
                 }
                 Text("Week").frame(width: weekColumnWidth)
             }
-            .font(.caption2)
-            .fontWeight(.semibold)
+            // A fixed size, like the days below: the columns don't grow with the text.
+            .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.secondary)
             .accessibilityHidden(true)
 
@@ -445,14 +445,15 @@ private struct PlanDayCell: View {
             RoundedRectangle(cornerRadius: 8).fill(settingsManager.primaryColor).overlay { label(text(distance)) }
         case .planned, .needsAnswer:
             outline(RoundedRectangle(cornerRadius: 8), color: settingsManager.primaryColor, isDashed: true)
-                .overlay { label(plannedText) }
+                .overlay { plannedLabel }
         // Run on another day, so there is no distance on this one.
         case .reached, .notReached:
             outline(RoundedRectangle(cornerRadius: 8), color: settingsManager.primaryColor, isDashed: false)
-                .overlay { label(plannedText) }
+                .overlay { plannedLabel }
         case .missed:
-            RoundedRectangle(cornerRadius: 8).fill(Color(.systemGray4))
-                .overlay { label(plannedText).strikethrough().opacity(0.7) }
+            // A little lighter than on the Overview, to stand out in the selected day.
+            RoundedRectangle(cornerRadius: 8).fill(Color(.systemGray3))
+                .overlay { plannedLabel.strikethrough().opacity(0.7) }
         case .note:
             Image(systemName: "text.alignleft").font(.system(size: 14)).foregroundStyle(.secondary)
         case .free where day >= plan.today:
@@ -470,6 +471,14 @@ private struct PlanDayCell: View {
         Text(text)
             .font(.system(size: 12, weight: .bold))
             .foregroundStyle(.white)
+    }
+
+    /// Shrinks to fit, because a pace such as "10:30" is wider than a distance.
+    private var plannedLabel: some View {
+        label(plannedText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(.horizontal, 4)
     }
 
     // MARK: Badge
@@ -659,7 +668,15 @@ private struct PlanDayCard: View {
     @ViewBuilder
     private func button(_ title: LocalizedStringKey, isProminent: Bool = false, action: @escaping () -> Void) -> some View {
         let button = Button(action: action) {
-            Text(title).frame(maxWidth: .infinity)
+            ZStack {
+                // Keeps the height of a full line, so that two buttons side by side
+                // stay equal when one title shrinks to fit.
+                Text(verbatim: " ").hidden()
+                Text(title)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            .frame(maxWidth: .infinity)
         }
         .controlSize(.large)
         if isProminent {
