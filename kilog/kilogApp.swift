@@ -17,6 +17,7 @@ struct kilogApp: App {
     @State private var cyclingWeeklyGoalManager: WeeklyGoalManager
     @State private var settingsManager: SettingsManager
     @State private var raceManager = RaceManager()
+    @State private var trainingPlanManager = TrainingPlanManager()
     @State private var cloudSyncManager = CloudSyncManager()
     private let weekUpdater: WeekUpdater
     @Environment(\.scenePhase) private var scenePhase
@@ -73,7 +74,8 @@ struct kilogApp: App {
                 weeklyGoalManager: weeklyGoalManager,
                 cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
                 settingsManager: settingsManager,
-                raceManager: raceManager
+                raceManager: raceManager,
+                trainingPlanManager: trainingPlanManager
             )
             .preferredColorScheme(.dark)
             .onChange(of: healthKitManager.refreshRevision) { _, _ in
@@ -108,7 +110,8 @@ struct kilogApp: App {
                     weeklyGoalManager: weeklyGoalManager,
                     cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
                     raceManager: raceManager,
-                    settingsManager: settingsManager
+                    settingsManager: settingsManager,
+                    trainingPlanManager: trainingPlanManager
                 )
             }
         }

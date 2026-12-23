@@ -127,15 +127,18 @@ struct RaceEditor: View {
 
 // MARK: - Time Fields
 
-/// Three number fields for hours, minutes and seconds.
+/// Number fields for hours, minutes and seconds. A pace has no hours.
 struct TimeFields: View {
     @Binding var time: TimeInput
+    var showsHours = true
     @ScaledMetric(relativeTo: .body) private var fieldWidth = 36
 
     var body: some View {
         HStack(spacing: 4) {
-            field("h", label: "Hours", text: $time.hours)
-            colon
+            if showsHours {
+                field("h", label: "Hours", text: $time.hours)
+                colon
+            }
             field("min", label: "Minutes", text: $time.minutes)
             colon
             field("sec", label: "Seconds", text: $time.seconds)
