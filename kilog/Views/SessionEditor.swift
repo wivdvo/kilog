@@ -93,7 +93,8 @@ struct SessionEditor: View {
                 }
             }
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(day.formatted(.dateTime.weekday(.wide).day().month(.abbreviated)))
+            // Short, to fit between the buttons on a small screen with large text.
+            .navigationTitle(day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
             .navigationBarTitleDisplayMode(.inline)
             .scrollContentBackground(.hidden)
             .appBackground()
