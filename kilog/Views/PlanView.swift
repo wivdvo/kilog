@@ -25,6 +25,10 @@ struct PlanView: View {
     // The day whose session is being moved, until a new day is tapped.
     @State private var movingFrom: Date?
     @State private var editedDay: EditedDay?
+    // Counts the taps on days, to scroll to the card also when the same day is tapped again.
+    @State private var dayTaps = 0
+
+    private let dayCardID = "dayCard"
 
     private struct EditedDay: Identifiable {
         let day: Date
@@ -43,37 +47,44 @@ struct PlanView: View {
         let month = startOfMonth(shownMonth ?? selected)
 
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    header(month: month, plan: plan)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        header(month: month, plan: plan)
 
-                    WeekPlanSummary(totals: totals(ofWeek: TrainingPlan.week(of: selected), in: plan),
-                                    period: period(of: selected, today: plan.today),
-                                    color: settingsManager.primaryColor)
-                        .padding()
-                        .glowCard()
-
-                    PlanMonthGrid(month: month, plan: plan, selected: movingFrom == nil ? selected : nil,
-                                  isMoving: movingFrom != nil, settingsManager: settingsManager,
-                                  totals: { totals(ofWeek: $0, in: plan) }, onTap: { tap($0, in: plan) })
-                        .padding(.vertical, 12)
-                        .padding(.horizontal, 6)
-                        .glowCard()
-
-                    if let movingFrom {
-                        moveBanner(for: planManager.sessions[movingFrom])
+                        WeekPlanSummary(totals: totals(ofWeek: TrainingPlan.week(of: selected), in: plan),
+                                        period: period(of: selected, today: plan.today),
+                                        color: settingsManager.primaryColor)
                             .padding()
                             .glowCard()
-                    } else {
-                        PlanDayCard(day: selected, plan: plan, planManager: planManager,
-                                    onEdit: { editedDay = EditedDay(day: selected) },
-                                    onMove: { movingFrom = selected })
-                            .padding()
+
+                        PlanMonthGrid(month: month, plan: plan, selected: movingFrom == nil ? selected : nil,
+                                      isMoving: movingFrom != nil, settingsManager: settingsManager,
+                                      totals: { totals(ofWeek: $0, in: plan) }, onTap: { tap($0, in: plan) })
+                            .padding(.vertical, 12)
+                            .padding(.horizontal, 6)
                             .glowCard()
+
+                        if let movingFrom {
+                            moveBanner(for: planManager.sessions[movingFrom])
+                                .padding()
+                                .glowCard()
+                        } else {
+                            PlanDayCard(day: selected, plan: plan, planManager: planManager,
+                                        onEdit: { editedDay = EditedDay(day: selected) },
+                                        onMove: { movingFrom = selected })
+                                .padding()
+                                .glowCard()
+                                .id(dayCardID)
+                        }
                     }
+                    .padding()
+                    .cardGlows()
                 }
-                .padding()
-                .cardGlows()
+                .onChange(of: dayTaps) {
+                    // Only as far as needed, so the calendar stays put once the card is in view.
+                    withAnimation { proxy.scrollTo(dayCardID) }
+                }
             }
             .refreshable {
                 // In a task of its own, as on the Overview.
@@ -156,6 +167,7 @@ struct PlanView: View {
         // Stay on this month, also for a day of the month before or after it.
         shownMonth = shownMonth ?? startOfMonth(selection ?? plan.today)
         selection = day
+        dayTaps += 1
     }
 
     // MARK: Weeks
