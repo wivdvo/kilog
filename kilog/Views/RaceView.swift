@@ -9,133 +9,194 @@ import SwiftUI
 
 struct RaceView: View {
     var raceManager: RaceManager
+    var healthKitManager: HealthKitManager
+    var historyStore: HistoryStore
+    var settingsManager: SettingsManager
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingAddRace = false
-    
-    private func countdownText(for race: Race) -> String {
-        let days = raceManager.daysUntil(race)
-        if days == 0 {
-            return "Race Day!"
-        } else if days == 1 {
-            return "1 day"
-        } else if days <= 14 {
-            return "\(days) days"
-        } else {
-            let weeks = days / 7
-            if weeks <= 16 {
-                return weeks == 1 ? "1 week" : "\(weeks) weeks"
-            }
-            else {
-                let months = days / 30
-                if months == 1 {
-                    return "1 month"
-                } else {
-                    return "\(months) months"
-                }
-            }
-        }
+    @State private var showingPaceCalculator = false
+    @State private var selectedRace: Race?
+
+    // The two sources never overlap: older ones end where the Overview begins.
+    private var workouts: [WorkoutSummary] {
+        (historyStore.olderWorkouts[.run] ?? []) + (healthKitManager.recentWorkouts[.run] ?? [])
     }
-    
+
+    /// Set only while the tab needs workouts from before the Overview's weeks.
+    private var olderWorkoutsRequest: HistoryConfiguration? {
+        guard scenePhase == .active,
+              let configuration = HistoryConfiguration(healthKitManager: healthKitManager, settingsManager: settingsManager),
+              raceManager.pastRaces.contains(where: { $0.date < configuration.end }) else { return nil }
+        return configuration
+    }
+
+    private func result(for race: Race, in workouts: [WorkoutSummary]) -> RaceResult? {
+        race.result(choice: raceManager.resultChoices[race.id], runs: race.runs(in: workouts))
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    NavigationLink {
-                        PaceCalculatorView()
-                    } label: {
-                        Label("Pace Calculator", systemImage: "stopwatch")
+                    VStack(alignment: .leading, spacing: 16) {
+                        PageTitle("Races")
+                        HStack(spacing: 12) {
+                            // Not a NavigationLink: in a list that takes over the whole row.
+                            Button("Pace Calculator", systemImage: "stopwatch") { showingPaceCalculator = true }
+                            Button("Add Race", systemImage: "plus") { showingAddRace = true }
+                                .disabled(raceManager.races.count >= RaceManager.maxRaces)
+                        }
+                        .buttonStyle(PillButtonStyle())
                     }
+                    .pageHeaderRow()
                 }
 
+                let workouts = workouts
                 let upcoming = raceManager.upcomingRaces
-                let past = raceManager.pastRaces.reversed()
 
                 if !upcoming.isEmpty {
                     Section("Upcoming") {
                         ForEach(upcoming) { race in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(race.name)
-                                        .font(.body)
-                                    Text(race.date, style: .date)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(countdownText(for: race))
-                                    .font(.subheadline)
-                                    .foregroundStyle(.tint)
-                            }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) {
-                                    withAnimation {
-                                        raceManager.removeRace(race)
-                                    }
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                                // The app tint would otherwise override the destructive red.
-                                .tint(.red)
-                            }
+                            row(for: race, countdown: raceManager.countdownText(for: race),
+                                // A race can already be run on race day itself.
+                                result: raceManager.daysUntil(race) == 0 ? result(for: race, in: workouts) : nil)
                         }
                     }
                 }
 
-                if !past.isEmpty {
-                    Section("Past") {
-                        ForEach(past) { race in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(race.name)
-                                        .font(.body)
-                                    Text(race.date, style: .date)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                            }
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) {
-                                    withAnimation {
-                                        raceManager.removeRace(race)
-                                    }
-                                } label: {
-                                    Label("Delete", systemImage: "trash")
-                                }
-                                // The app tint would otherwise override the destructive red.
-                                .tint(.red)
-                            }
+                ForEach(RaceManager.byYear(raceManager.pastRaces), id: \.year) { year, races in
+                    Section(String(year)) {
+                        ForEach(races) { race in
+                            row(for: race, countdown: nil, result: result(for: race, in: workouts))
                         }
                     }
                 }
             }
             .scrollContentBackground(.hidden)
-            .navigationTitle("Races")
-            .navigationBarTitleDisplayMode(.inline)
+            .contentMargins(.top, 16, for: .scrollContent)
+            .navigationTitle("")
+            .toolbarTitleDisplayMode(.inline)
             .appBackground()
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        showingAddRace = true
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .disabled(raceManager.races.count >= RaceManager.maxRaces)
-                }
-            }
+            .navigationDestination(isPresented: $showingPaceCalculator) { PaceCalculatorView() }
             .sheet(isPresented: $showingAddRace) {
-                AddRaceView(raceManager: raceManager, isPresented: $showingAddRace)
+                RaceEditor(raceManager: raceManager, race: nil)
+            }
+            .sheet(item: $selectedRace) { race in
+                if raceManager.isPast(race) || result(for: race, in: workouts) != nil {
+                    RaceResultView(raceManager: raceManager, original: race, workouts: workouts,
+                                   isLoading: historyStore.isLoading)
+                } else {
+                    RaceEditor(raceManager: raceManager, race: race)
+                }
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
                     raceManager.refresh()
                 }
             }
+            .task(id: olderWorkoutsRequest) {
+                if let olderWorkoutsRequest { await historyStore.load(olderWorkoutsRequest) }
+            }
+        }
+    }
+
+    private func row(for race: Race, countdown: String?, result: RaceResult?) -> some View {
+        Button {
+            selectedRace = race
+        } label: {
+            RaceRow(race: race, countdown: countdown, result: result)
+        }
+        .buttonStyle(.plain)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                withAnimation {
+                    raceManager.removeRace(race)
+                }
+            } label: {
+                Label("Delete", systemImage: "trash")
+            }
+            // The app tint would otherwise override the destructive red.
+            .tint(.red)
         }
     }
 }
 
-// MARK: - Add Race View
+// MARK: - Race Row
+
+private struct RaceRow: View {
+    let race: Race
+    // Only for upcoming races.
+    let countdown: String?
+    let result: RaceResult?
+
+    private var details: String {
+        // Past races are listed under their year.
+        let date = countdown == nil
+            ? race.date.formatted(.dateTime.day().month(.abbreviated))
+            : race.date.formatted(date: .abbreviated, time: .omitted)
+        if let distance = race.distanceLabel { return "\(date) · \(distance)" }
+        if let runKm = result?.runKm { return "\(date) · " + String(format: "%.2f km run", runKm) }
+        return date
+    }
+
+    private var plan: String? {
+        guard let target = race.targetSeconds else { return nil }
+        let time = PaceCalculator.format(Double(target))
+        return race.targetPace.map { "\(time) · \(PaceCalculator.format($0)) /km" } ?? time
+    }
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(race.name)
+                    .font(.body)
+                Text(details)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 4) {
+                if let countdown {
+                    Text(countdown)
+                        .font(.subheadline)
+                        .foregroundStyle(.tint)
+                }
+                if let result {
+                    Text(PaceCalculator.format(Double(result.seconds)))
+                        .font(.body.monospacedDigit())
+                        .fontWeight(.semibold)
+                    ResultNote(race: race, result: result)
+                        .font(.caption.monospacedDigit())
+                } else if let plan {
+                    Text(countdown == nil ? "Target \(plan)" : plan)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .multilineTextAlignment(.trailing)
+        }
+        // Makes the space between the texts tappable too.
+        .contentShape(.rect)
+    }
+}
+
+/// "0:48 under target", in the accent color when the target was met. For a run of
+/// another length than the race, its distance.
+struct ResultNote: View {
+    let race: Race
+    let result: RaceResult
+
+    var body: some View {
+        if !result.coversRace, let runKm = result.runKm {
+            Text(String(format: "%.2f km run", runKm))
+                .foregroundStyle(.secondary)
+        } else if let target = race.targetSeconds {
+            let comparison = TargetComparison(seconds: result.seconds, target: target)
+            Text(comparison.text)
+                .foregroundStyle(comparison.isMet ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+        }
+    }
+}
 
 // MARK: - Pace Calculator View
 
@@ -212,12 +273,22 @@ struct PaceCalculatorView: View {
                 return "\(formatted) km"
             }
         }
+
+        static let standard: [RaceDistance] = [.fiveK, .tenK, .halfMarathon, .marathon]
+
+        /// The standard distance of this length, or else a custom one.
+        init(km: Double) {
+            self = Self.standard.first { $0.matches(km) } ?? .custom(km)
+        }
+
+        /// Whether `km` would be listed as this same distance.
+        func matches(_ km: Double) -> Bool {
+            distanceKm == km || label == RaceDistance.custom(km).label
+        }
     }
 
     @AppStorage("paceCalculatorDistance") private var selectedDistance: RaceDistance = .fiveK
-    @State private var customDistances: [Double] = {
-        (UserDefaults.standard.array(forKey: "paceCalculatorCustomDistances") as? [Double]) ?? []
-    }()
+    @State private var customDistances = Self.savedCustomDistances
     @State private var showingCustomInput = false
     @State private var customDistanceText = ""
 
@@ -244,14 +315,39 @@ struct PaceCalculatorView: View {
     }
 
     private var allDistances: [RaceDistance] {
-        var distances: [RaceDistance] = [.fiveK, .tenK, .halfMarathon, .marathon]
-        for d in customDistances {
+        var distances = RaceDistance.standard
+        // Older versions could store the same distance twice.
+        for d in customDistances where !distances.contains(.custom(d)) {
             distances.append(.custom(d))
         }
         if case .custom(let km) = selectedDistance, !customDistances.contains(km) {
             distances.append(.custom(km))
         }
         return distances
+    }
+
+    static var savedCustomDistances: [Double] {
+        (UserDefaults.standard.array(forKey: "paceCalculatorCustomDistances") as? [Double]) ?? []
+    }
+
+    private func saveCustomDistances(_ distances: [Double]) {
+        customDistances = distances
+        UserDefaults.standard.set(distances, forKey: "paceCalculatorCustomDistances")
+    }
+
+    /// Selects the distance, adding it first unless it's already listed.
+    private func addCustomDistance(_ km: Double) {
+        if let listed = allDistances.first(where: { $0.matches(km) }) {
+            selectedDistance = listed
+        } else {
+            saveCustomDistances(customDistances + [km])
+            selectedDistance = .custom(km)
+        }
+    }
+
+    private func deleteCustomDistance(_ km: Double) {
+        saveCustomDistances(customDistances.filter { $0 != km })
+        selectedDistance = .fiveK
     }
 
     private var placeholderText: String {
@@ -314,6 +410,14 @@ struct PaceCalculatorView: View {
                 Button("Add Custom Distance...") {
                     customDistanceText = ""
                     showingCustomInput = true
+                }
+
+                if case .custom(let km) = selectedDistance {
+                    Button("Delete \(selectedDistance.label)", role: .destructive) {
+                        withAnimation { deleteCustomDistance(km) }
+                    }
+                    // The app tint would otherwise override the destructive red.
+                    .tint(.red)
                 }
             }
 
@@ -430,9 +534,7 @@ struct PaceCalculatorView: View {
                 .keyboardType(.decimalPad)
             Button("Add") {
                 if let km = PaceCalculator.distance(from: customDistanceText) {
-                    customDistances.append(km)
-                    UserDefaults.standard.set(customDistances, forKey: "paceCalculatorCustomDistances")
-                    selectedDistance = .custom(km)
+                    addCustomDistance(km)
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -480,43 +582,5 @@ private struct PinnedResultsSection: View {
                 }
             }
         }
-    }
-}
-
-// MARK: - Add Race View
-
-struct AddRaceView: View {
-    var raceManager: RaceManager
-    @Binding var isPresented: Bool
-    @State private var raceName = ""
-    @State private var raceDate = Date()
-    
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("Race Name", text: $raceName)
-                
-                DatePicker("Date", selection: $raceDate, in: Date()..., displayedComponents: .date)
-            }
-            .navigationTitle("Add Race")
-            .navigationBarTitleDisplayMode(.inline)
-            .scrollContentBackground(.hidden)
-            .appBackground()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        isPresented = false
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        let name = raceName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        raceManager.addRace(name: name.isEmpty ? "Race" : name, date: raceDate)
-                        isPresented = false
-                    }
-                }
-            }
-        }
-        .presentationDetents([.medium])
     }
 }

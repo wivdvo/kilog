@@ -125,4 +125,83 @@ final class WeeklyGoalManagerTests {
         manager.reload()
         #expect(manager.defaultWeeklyGoal == nil)
     }
+
+    // MARK: Planning
+
+    /// This week and the ones after it.
+    private func upcoming(_ manager: WeeklyGoalManager, raceIn weeks: Int? = nil) -> [Date] {
+        manager.weeksToPlan(raceDates: weeks.map { [raceDay(inWeeks: $0)] } ?? [])
+    }
+
+    /// The Sunday of a week, when most races are.
+    private func raceDay(inWeeks weeks: Int) -> Date {
+        Calendar.current.date(byAdding: DateComponents(day: 6, hour: 10), to: monday(weeksAgo: -weeks))!
+    }
+
+    @Test func planningReachesTheWeekOfTheLastRace() {
+        let manager = makeManager()
+        let weeks = manager.weeksToPlan(raceDates: [raceDay(inWeeks: 20), raceDay(inWeeks: 5)])
+        #expect(weeks.count == 21)
+        #expect(weeks.first == monday(weeksAgo: 0))
+        #expect(weeks.last == monday(weeksAgo: -20))
+    }
+
+    @Test func planningAlwaysOffersTwelveWeeksAndAtMostAYear() {
+        let manager = makeManager()
+        #expect(upcoming(manager).count == 12)
+        #expect(upcoming(manager, raceIn: 2).count == 12)
+        #expect(upcoming(manager, raceIn: 200).count == 53)
+    }
+
+    @Test func plannedGoalsStayReachableWithoutTheirRace() {
+        let manager = makeManager()
+        manager.setGoal(for: monday(weeksAgo: -17), goal: 50)
+        #expect(upcoming(manager).count == 18)
+        manager.setGoal(for: monday(weeksAgo: -17), goal: nil)
+        #expect(upcoming(manager).count == 12)
+    }
+
+    @Test func fillingRisesAndFallsEvenlyBetweenTwoGoals() {
+        let manager = makeManager()
+        manager.setGoal(for: monday(weeksAgo: 0), goal: 30)
+        manager.setGoal(for: monday(weeksAgo: -4), goal: 51)
+        manager.setGoal(for: monday(weeksAgo: -7), goal: 21)
+        let weeks = upcoming(manager)
+        let rise = manager.unplannedWeeks(nextTo: weeks[4], in: weeks)
+        #expect(rise == 1..<4)
+        manager.fillGoals(rise, in: weeks)
+        #expect(weeks[0...4].map { manager.getGoal(for: $0) } == [30, 35, 41, 46, 51])
+        // The weeks before are planned now, so the ones after it are next.
+        let taper = manager.unplannedWeeks(nextTo: weeks[4], in: weeks)
+        #expect(taper == 5..<7)
+        manager.fillGoals(taper, in: weeks)
+        #expect(weeks[4...7].map { manager.getGoal(for: $0) } == [51, 41, 31, 21])
+        #expect(manager.unplannedWeeks(nextTo: weeks[4], in: weeks).isEmpty)
+        // And after a relaunch.
+        #expect(makeManager().getGoal(for: weeks[5]) == 41)
+    }
+
+    @Test func onlyWeeksBetweenTwoGoalsCanBeFilled() {
+        let manager = managerWithLongstandingDefault(40)
+        // A past goal is no starting point: past weeks must not change.
+        manager.setGoal(for: monday(weeksAgo: 1), goal: 30)
+        manager.setGoal(for: monday(weeksAgo: -5), goal: 50)
+        let weeks = upcoming(manager)
+        #expect(manager.unplannedWeeks(nextTo: weeks[5], in: weeks).isEmpty)
+        #expect(manager.unplannedWeeks(nextTo: weeks[3], in: weeks).isEmpty)
+        manager.setGoal(for: weeks[0], goal: 30)
+        #expect(manager.unplannedWeeks(nextTo: weeks[0], in: weeks) == 1..<5)
+    }
+
+    @Test func removingGoalsLeavesTheOtherWeeksAlone() {
+        let manager = makeManager()
+        for week in 0...3 { manager.setGoal(for: monday(weeksAgo: -week), goal: 30) }
+        let weeks = upcoming(manager)
+        #expect(manager.plannedWeeks(after: weeks[0], in: weeks) == Array(weeks[1...3]))
+        manager.removeGoals(for: Array(weeks[1...3]))
+        #expect(manager.getGoal(for: weeks[0]) == 30)
+        #expect(manager.plannedWeeks(after: weeks[0], in: weeks).isEmpty)
+        // Kept as 0, so that the removal syncs.
+        #expect(manager.weeklyGoals.values.filter { $0 == 0 }.count == 3)
+    }
 }

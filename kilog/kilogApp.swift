@@ -13,25 +13,41 @@ struct kilogApp: App {
     @State private var healthKitManager: HealthKitManager
     @State private var historyStore: HistoryStore
     @State private var dayTypeManager = DayTypeManager()
-    @State private var weeklyGoalManager = WeeklyGoalManager()
-    @State private var cyclingWeeklyGoalManager = WeeklyGoalManager(namespace: "bike")
-    @State private var settingsManager = SettingsManager()
+    @State private var weeklyGoalManager: WeeklyGoalManager
+    @State private var cyclingWeeklyGoalManager: WeeklyGoalManager
+    @State private var settingsManager: SettingsManager
     @State private var raceManager = RaceManager()
+    @State private var trainingPlanManager = TrainingPlanManager()
     @State private var cloudSyncManager = CloudSyncManager()
+    private let weekUpdater: WeekUpdater
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var unlockRevision = 0
 
     init() {
         #if DEBUG
-        if DemoHealthData.isEnabled {
-            _healthKitManager = State(initialValue: DemoHealthData.healthKitManager())
-            _historyStore = State(initialValue: DemoHealthData.historyStore())
-            return
-        }
+        let isDemo = DemoHealthData.isEnabled
+        let healthKitManager = isDemo ? DemoHealthData.healthKitManager() : HealthKitManager()
+        let historyStore = isDemo ? DemoHealthData.historyStore() : HistoryStore()
+        #else
+        let healthKitManager = HealthKitManager()
+        let historyStore = HistoryStore()
         #endif
-        _healthKitManager = State(initialValue: HealthKitManager())
-        _historyStore = State(initialValue: HistoryStore())
+        let runGoalManager = WeeklyGoalManager()
+        let cyclingGoalManager = WeeklyGoalManager(namespace: "bike")
+        let settingsManager = SettingsManager()
+        _healthKitManager = State(initialValue: healthKitManager)
+        _historyStore = State(initialValue: historyStore)
+        _weeklyGoalManager = State(initialValue: runGoalManager)
+        _cyclingWeeklyGoalManager = State(initialValue: cyclingGoalManager)
+        _settingsManager = State(initialValue: settingsManager)
+
+        // Here rather than in a view: HealthKit can launch the app in the
+        // background, without showing any.
+        let weekUpdater = WeekUpdater(healthKitManager: healthKitManager, runGoalManager: runGoalManager,
+                                      cyclingGoalManager: cyclingGoalManager, settingsManager: settingsManager)
+        self.weekUpdater = weekUpdater
+        Task { await weekUpdater.observeWorkouts() }
     }
 
     private struct ForegroundRequest: Equatable {
@@ -49,12 +65,6 @@ struct kilogApp: App {
         )
     }
 
-    // Re-assess completed weeks for both activities against their own mileage.
-    private func assessGoals() {
-        weeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.weeklyMileage)
-        cyclingWeeklyGoalManager.assessCompletedWeeks(weeklyMileage: healthKitManager.cyclingWeeklyMileage)
-    }
-
     var body: some Scene {
         WindowGroup {
             MainTabView(
@@ -64,14 +74,19 @@ struct kilogApp: App {
                 weeklyGoalManager: weeklyGoalManager,
                 cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
                 settingsManager: settingsManager,
-                raceManager: raceManager
+                raceManager: raceManager,
+                trainingPlanManager: trainingPlanManager
             )
             .preferredColorScheme(.dark)
             .onChange(of: healthKitManager.refreshRevision) { _, _ in
-                assessGoals()
+                weekUpdater.healthDataRefreshed()
+                // For the first launch, when access was only just granted.
+                Task { await weekUpdater.observeWorkouts() }
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .background {
+                    // Goals may have changed.
+                    weekUpdater.updateWidget()
                     healthKitManager.enterBackground()
                     historyStore.cancel()
                     cloudSyncManager.synchronize()
@@ -84,24 +99,19 @@ struct kilogApp: App {
             }
             .task(id: foregroundRequest) {
                 guard scenePhase == .active else { return }
-                healthKitManager.includeRunning = settingsManager.includeRunning
-                healthKitManager.includeCycling = settingsManager.includeCycling
-                healthKitManager.includeHiking = settingsManager.includeHiking
-                healthKitManager.includeWalking = settingsManager.includeWalking
+                healthKitManager.includeActivities(from: settingsManager)
                 cloudSyncManager.synchronize()
                 await healthKitManager.activate()
             }
             .task {
-                healthKitManager.includeRunning = settingsManager.includeRunning
-                healthKitManager.includeCycling = settingsManager.includeCycling
-                healthKitManager.includeHiking = settingsManager.includeHiking
-                healthKitManager.includeWalking = settingsManager.includeWalking
+                healthKitManager.includeActivities(from: settingsManager)
                 cloudSyncManager.start(
                     dayTypeManager: dayTypeManager,
                     weeklyGoalManager: weeklyGoalManager,
                     cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
                     raceManager: raceManager,
-                    settingsManager: settingsManager
+                    settingsManager: settingsManager,
+                    trainingPlanManager: trainingPlanManager
                 )
             }
         }

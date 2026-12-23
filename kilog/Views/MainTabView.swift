@@ -8,7 +8,7 @@ import SwiftUI
 // MARK: - App Tab
 
 enum AppTab: Hashable {
-    case overview, history, goals, races, settings
+    case overview, history, plan, goals, races
 }
 
 // MARK: - Main Tab View
@@ -21,6 +21,7 @@ struct MainTabView: View {
     var cyclingWeeklyGoalManager: WeeklyGoalManager
     var settingsManager: SettingsManager
     var raceManager: RaceManager
+    var trainingPlanManager: TrainingPlanManager
     @State private var selectedTab: AppTab = .overview
     
     var body: some View {
@@ -45,27 +46,36 @@ struct MainTabView: View {
                 )
             }
 
+            Tab("Plan", systemImage: "calendar", value: .plan) {
+                PlanView(
+                    planManager: trainingPlanManager,
+                    healthKitManager: healthKitManager,
+                    goalManager: weeklyGoalManager,
+                    raceManager: raceManager,
+                    settingsManager: settingsManager
+                )
+            }
+            // The runs that wait for an answer.
+            .badge(trainingPlanManager.plan(healthKitManager: healthKitManager, raceManager: raceManager).openQuestions.count)
+
             Tab("Goals", systemImage: "target", value: .goals) {
                 NavigationStack {
                     GoalsView(
                         healthKitManager: healthKitManager,
                         runGoalManager: weeklyGoalManager,
                         cyclingGoalManager: cyclingWeeklyGoalManager,
-                        settingsManager: settingsManager
+                        settingsManager: settingsManager,
+                        raceManager: raceManager
                     )
                 }
             }
             
             Tab("Races", systemImage: "flag.fill", value: .races) {
-                RaceView(raceManager: raceManager)
-            }
-            
-            Tab("Settings", systemImage: "gearshape", value: .settings) {
-                SettingsView(
-                    settingsManager: settingsManager,
-                    weeklyGoalManager: weeklyGoalManager,
-                    cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
-                    healthKitManager: healthKitManager
+                RaceView(
+                    raceManager: raceManager,
+                    healthKitManager: healthKitManager,
+                    historyStore: historyStore,
+                    settingsManager: settingsManager
                 )
             }
         }
@@ -90,7 +100,8 @@ struct MainTabView: View {
         weeklyGoalManager: WeeklyGoalManager(),
         cyclingWeeklyGoalManager: WeeklyGoalManager(namespace: "bike"),
         settingsManager: SettingsManager(),
-        raceManager: RaceManager()
+        raceManager: RaceManager(),
+        trainingPlanManager: TrainingPlanManager()
     )
     .preferredColorScheme(.dark)
 }

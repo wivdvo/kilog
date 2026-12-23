@@ -6,22 +6,6 @@
 import Foundation
 import Observation
 
-// MARK: - Activity Mode
-
-/// The kind of activity the overview is currently showing. Running and cycling
-/// have independent data and day-type assignments.
-enum ActivityMode: String, CaseIterable {
-    case run
-    case bike
-
-    var displayName: String {
-        switch self {
-        case .run:  return "Run"
-        case .bike: return "Bike"
-        }
-    }
-}
-
 // MARK: - Day Type Enum
 
 enum DayType: String, CaseIterable {

@@ -26,6 +26,7 @@ struct HomeView: View {
     // The reminder last dismissed for each activity (see `goalReminderKey`).
     @AppStorage("dismissedGoalReminder_run") private var dismissedRunReminder = ""
     @AppStorage("dismissedGoalReminder_bike") private var dismissedBikeReminder = ""
+    @State private var showingSettings = false
     // Persisted so the app reopens on whichever activity was last shown.
     @AppStorage("selectedActivity") private var selectedActivity: ActivityMode = .run
 
@@ -60,14 +61,15 @@ struct HomeView: View {
     }
 
     // Auto-detected day types for the current activity. Running flags mostly-
-    // hiking and mostly-walking days; cycling flags mostly-indoor days with the
-    // same orange circle used for hikes.
+    // hiking and mostly-walking days, and days with a race from the Races tab;
+    // cycling flags mostly-indoor days with the same orange circle used for hikes.
     private var autoTypes: [Date: DayType] {
         var map: [Date: DayType] = [:]
         switch activity {
         case .run:
             for date in healthKitManager.autoHikeDates { map[date] = .hike }
             for date in healthKitManager.autoWalkDates { map[date] = .walk }
+            for date in raceManager.raceDays { map[date] = .race }
         case .bike:
             for date in healthKitManager.autoIndoorCycleDates { map[date] = .hike }
         }
@@ -109,21 +111,6 @@ struct HomeView: View {
         }
     }
     
-    // MARK: Helpers
-    
-    private func raceCountdownText(days: Int) -> String {
-        if days == 0 {
-            return "Race Day!"
-        } else if days == 1 {
-            return "1 day"
-        } else if days <= 14 {
-            return "\(days) days"
-        } else {
-            let weeks = days / 7
-            return weeks == 1 ? "1 week" : "\(weeks) weeks"
-        }
-    }
-    
     // MARK: Body
 
     // The main scrolling content, shown once the first load has completed (or
@@ -147,7 +134,7 @@ struct HomeView: View {
                     }
                     if let race = raceManager.soonestUpcomingRace {
                         if showActivityPicker { Spacer() }
-                        Text(raceCountdownText(days: raceManager.daysUntil(race)))
+                        Text(raceManager.countdownText(for: race))
                             .font(.title2)
                             .foregroundStyle(.secondary)
                     }
@@ -161,6 +148,9 @@ struct HomeView: View {
                             Button("Retry") { Task { await healthKitManager.activate() } }
                         }
                         .foregroundStyle(.secondary)
+                    }
+                    if healthKitManager.foundNoDistance {
+                        NoDistanceHint()
                     }
                     // Goal Setting Banner
                     if shouldShowGoalBanner {
@@ -190,10 +180,22 @@ struct HomeView: View {
                 } else {
                     HealthAccessPrompt(healthKitManager: healthKitManager)
                 }
+
+                settingsButton
             }
             .padding()
             .cardGlows()
         }
+        .refreshable {
+            // SwiftUI can cancel this action when the view updates mid-refresh,
+            // so the work runs in a task of its own.
+            await Task { await healthKitManager.activate() }.value
+        }
+    }
+
+    private var settingsButton: some View {
+        Button("Settings", systemImage: "gearshape") { showingSettings = true }
+            .buttonStyle(PillButtonStyle())
     }
 
     var body: some View {
@@ -207,13 +209,17 @@ struct HomeView: View {
                             (healthKitManager.accessState == .failed ||
                              healthKitManager.accessState == .unavailable ||
                              healthKitManager.refreshError != nil) {
-                    ContentUnavailableView {
-                        Label("Health data unavailable", systemImage: "heart.slash")
-                    } description: {
-                        Text("Your data could not be loaded. Unlock your iPhone and try again.")
-                    } actions: {
-                        Button("Try Again") { Task { await healthKitManager.activate() } }
+                    VStack {
+                        ContentUnavailableView {
+                            Label("Health data unavailable", systemImage: "heart.slash")
+                        } description: {
+                            Text("Your data could not be loaded. Unlock your iPhone and try again.")
+                        } actions: {
+                            Button("Try Again") { Task { await healthKitManager.activate() } }
+                        }
+                        settingsButton
                     }
+                    .padding()
                 } else {
                     contentScrollView
                 }
@@ -221,6 +227,16 @@ struct HomeView: View {
             .appBackground()
             .navigationTitle("")
             .toolbarTitleDisplayMode(.inline)
+            // Not on the button: Settings would close when the content around the
+            // button is replaced, such as while Health data loads.
+            .navigationDestination(isPresented: $showingSettings) {
+                SettingsView(
+                    settingsManager: settingsManager,
+                    weeklyGoalManager: weeklyGoalManager,
+                    cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
+                    healthKitManager: healthKitManager
+                )
+            }
         }
     }
 }
@@ -425,6 +441,32 @@ struct GoalBannerView: View {
         .padding()
         .glowCard()
         .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}
+
+// MARK: - No Distance Hint
+
+/// Shown when Health returned no distance. Refused read access looks the same
+/// as having no workouts, so this only says where to check.
+private struct NoDistanceHint: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "heart.text.square")
+                .font(.title2)
+                .foregroundStyle(.tint)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("No distance in the last 16 weeks")
+                    .font(.headline)
+                Text("If you expected to see workouts, check what kilog may read. In the Health app, open your profile, tap Apps under Privacy, then kilog.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .glowCard()
+        .accessibilityElement(children: .combine)
     }
 }
 

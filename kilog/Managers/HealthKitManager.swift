@@ -52,6 +52,8 @@ final class HealthKitManager {
     var isLoading = false
     // Only a successful, fully published fetch can end the initial loading state.
     var hasLoadedOnce = false
+    // When the totals above were last read successfully.
+    @ObservationIgnored private(set) var lastRefresh: Date?
     @ObservationIgnored var includeRunning: Bool = true
     @ObservationIgnored var includeCycling: Bool = true
     @ObservationIgnored var includeHiking: Bool = true
@@ -131,6 +133,14 @@ final class HealthKitManager {
             if !hasLoadedOnce { accessState = .failed }
         }
     }
+
+    /// True when the loaded weeks hold no distance for any activity. Either
+    /// there are none, or read access is off: HealthKit doesn't say which.
+    var foundNoDistance: Bool {
+        let weeks = weeklyMileage + cyclingWeeklyMileage
+        return !weeks.isEmpty && weeks.allSatisfy { $0.distanceInKm == 0 }
+    }
+
     /// The weekly totals for the given activity.
     func weeklyMileage(for activity: ActivityMode) -> [WeeklyMileage] {
         activity == .bike ? cyclingWeeklyMileage : weeklyMileage
@@ -184,6 +194,28 @@ final class HealthKitManager {
         return await fetchMileage()
     }
 
+    /// Whether the permission sheet has been answered. HealthKit doesn't say how.
+    func hasRequestedAccess() async -> Bool {
+        guard healthAvailable() else { return false }
+        return (try? await authorizationStatus()) == .unnecessary
+    }
+
+    /// Refreshes while the app isn't on screen. Returns whether new totals were
+    /// published; a failure isn't shown, because the next activation loads again.
+    func refreshInBackground() async -> Bool {
+        guard await hasRequestedAccess() else { return false }
+        let updated = await fetchMileage()
+        if !updated, !isForeground { refreshError = nil }
+        return updated
+    }
+
+    func includeActivities(from settings: SettingsManager) {
+        includeRunning = settings.includeRunning
+        includeCycling = settings.includeCycling
+        includeHiking = settings.includeHiking
+        includeWalking = settings.includeWalking
+    }
+
     /// Share equivalent refreshes; replace an in-flight request when its
     /// settings or calendar day changes. Only the accepted request assesses goals.
     @discardableResult
@@ -206,6 +238,7 @@ final class HealthKitManager {
                 try Task.checkCancellation()
                 self.refreshError = nil
                 self.hasLoadedOnce = true
+                self.lastRefresh = Date()
                 self.refreshRevision += 1
                 published = true
             } catch {
@@ -425,7 +458,8 @@ final class HealthKitManager {
             : NSCompoundPredicate(orPredicateWithSubpredicates: predicates)
     }
 
-    /// Fetches all workouts matching the given activity predicate overlapping the range.
+    /// Fetches all workouts matching the given activity predicate overlapping the
+    /// range, counting a workout saved more than once only once.
     private func fetchWorkouts(
         activityPredicate: NSPredicate,
         from startDate: Date,
@@ -433,7 +467,7 @@ final class HealthKitManager {
         enabled: Bool
     ) async throws -> [HKWorkout] {
         guard enabled else { return [] }
-        return try await queryWorkouts(activityPredicate, startDate, endDate)
+        return try await queryWorkouts(activityPredicate, startDate, endDate).withoutDuplicates()
     }
 }
 

@@ -97,14 +97,25 @@ final class WeeklyGoalManager {
     // MARK: Public API
     
     func setGoal(for date: Date, goal: Double?) {
-        let key = weekKey(for: date)
-        if let goal = goal, goal > 0 {
-            guard weeklyGoals[key] != goal else { return }
-            weeklyGoals[key] = goal
-        } else {
-            guard let current = weeklyGoals[key], current > 0 else { return }
-            weeklyGoals[key] = 0
+        setGoals([(date, goal)])
+    }
+
+    func removeGoals(for weeks: [Date]) {
+        setGoals(weeks.map { ($0, nil) })
+    }
+
+    private func setGoals(_ goals: [(week: Date, goal: Double?)]) {
+        var updated = weeklyGoals
+        for (week, goal) in goals {
+            let key = weekKey(for: week)
+            if let goal, goal > 0 {
+                updated[key] = goal
+            } else if updated[key] != nil {
+                updated[key] = 0
+            }
         }
+        guard updated != weeklyGoals else { return }
+        weeklyGoals = updated
         saveToUserDefaults()
     }
     
@@ -142,6 +153,58 @@ final class WeeklyGoalManager {
     /// counts — per-week explicit goals are ignored.
     func streakGoal(for date: Date) -> Double? {
         streakUsesDefaultGoalOnly ? defaultGoal(for: date) : effectiveGoal(for: date)
+    }
+
+    // MARK: Planning
+
+    // This week included. The upper limit is this week and a year.
+    private static let planLength = 12...53
+
+    /// The weeks whose goals can be planned, starting with this week: up to the
+    /// last race or the last goal already set, whichever is later. Goals belong to
+    /// weeks and not to races, so they stay when a race moves or is deleted.
+    func weeksToPlan(raceDates: [Date], now: Date = Date()) -> [Date] {
+        let calendar = Self.mondayCalendar
+        guard let thisWeek = calendar.dateInterval(of: .weekOfYear, for: now)?.start else { return [] }
+
+        let lastGoal = weeklyGoals.filter { $0.value > 0 }.keys.max().flatMap { Self.keyFormatter.date(from: $0) }
+        var count = 0
+        if let last = (raceDates + [lastGoal].compactMap { $0 }).max(),
+           let lastWeek = calendar.dateInterval(of: .weekOfYear, for: last)?.start {
+            count = (calendar.dateComponents([.weekOfYear], from: thisWeek, to: lastWeek).weekOfYear ?? 0) + 1
+        }
+        count = min(max(count, Self.planLength.lowerBound), Self.planLength.upperBound)
+        return (0..<count).compactMap { calendar.date(byAdding: .weekOfYear, value: $0, to: thisWeek) }
+    }
+
+    /// The weeks after `week` that have a goal of their own.
+    func plannedWeeks(after week: Date, in weeks: [Date]) -> [Date] {
+        weeks.filter { $0 > week && getGoal(for: $0) != nil }
+    }
+
+    /// Where the weeks without a goal of their own are between `week` and the
+    /// nearest planned week: the one before it or, when there is nothing to fill
+    /// there, the one after it. Empty when `week` has no goal itself.
+    func unplannedWeeks(nextTo week: Date, in weeks: [Date]) -> Range<Int> {
+        guard let index = weeks.firstIndex(of: week), getGoal(for: week) != nil else { return 0..<0 }
+        if let previous = weeks[..<index].lastIndex(where: { getGoal(for: $0) != nil }), index - previous > 1 {
+            return previous + 1..<index
+        }
+        if let next = weeks[(index + 1)...].firstIndex(where: { getGoal(for: $0) != nil }), next - index > 1 {
+            return index + 1..<next
+        }
+        return 0..<0
+    }
+
+    /// Plans the weeks in `gap` in even steps between the goals on either side.
+    func fillGoals(_ gap: Range<Int>, in weeks: [Date]) {
+        guard !gap.isEmpty, weeks.indices.contains(gap.lowerBound - 1), weeks.indices.contains(gap.upperBound),
+              let start = getGoal(for: weeks[gap.lowerBound - 1]),
+              let end = getGoal(for: weeks[gap.upperBound]) else { return }
+        let step = (end - start) / Double(gap.count + 1)
+        setGoals(gap.enumerated().map { offset, index in
+            (weeks[index], (start + step * Double(offset + 1)).rounded())
+        })
     }
 
     // MARK: Streak
@@ -230,6 +293,13 @@ final class WeeklyGoalManager {
         }
 
         return streak
+    }
+
+    /// The streak once this week is over, if it ends with `distanceInKm`.
+    func streakAfterThisWeek(distanceInKm: Double) -> Int {
+        // Like in `currentStreak`, a week without a goal changes nothing.
+        guard let goal = streakGoal(for: Date()) else { return currentStreak }
+        return distanceInKm >= goal ? currentStreak + 1 : 0
     }
 
     /// Longest streak ever achieved.
