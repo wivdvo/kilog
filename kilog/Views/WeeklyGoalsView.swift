@@ -15,10 +15,9 @@ private let weekKeyFormatter: DateFormatter = {
 
 // MARK: - Goals View (activity container)
 
-/// Wraps the weekly-goals list with the Run / Bike pill switcher, mirroring the
-/// Overview. The pill shares its state with the Overview via the same
-/// `selectedActivity` app-storage key, and selects which activity's goals and
-/// mileage the list works with.
+/// Selects which activity's goals and mileage the weekly-goals list works with.
+/// The Run / Bike switcher shares its state with the Overview via the same
+/// `selectedActivity` app-storage key.
 struct GoalsView: View {
     var healthKitManager: HealthKitManager
     var runGoalManager: WeeklyGoalManager
@@ -43,28 +42,16 @@ struct GoalsView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if showActivityPicker {
-                Picker("Activity", selection: $selectedActivity) {
-                    ForEach(ActivityMode.allCases, id: \.self) { mode in
-                        Text(mode.displayName).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .padding(.top, 8)
-            }
-
-            WeeklyGoalsView(
-                weeklyMileage: healthKitManager.weeklyMileage(for: activity),
-                goalManager: goalManager,
-                races: raceManager.upcomingRaces,
-                activity: activity
-            )
-            // Re-mount when the activity changes, so that the selected week and
-            // whatever is being typed never carry over to the other activity.
-            .id(activity)
-        }
+        WeeklyGoalsView(
+            weeklyMileage: healthKitManager.weeklyMileage(for: activity),
+            goalManager: goalManager,
+            races: raceManager.upcomingRaces,
+            activity: activity,
+            activitySelection: showActivityPicker ? $selectedActivity : nil
+        )
+        // Re-mount when the activity changes, so that the selected week and
+        // whatever is being typed never carry over to the other activity.
+        .id(activity)
         .appBackground()
     }
 }
@@ -76,6 +63,8 @@ struct WeeklyGoalsView: View {
     var goalManager: WeeklyGoalManager
     let races: [Race]
     var activity: ActivityMode = .run
+    /// For the Run / Bike switcher. Nil when only one activity is on.
+    var activitySelection: Binding<ActivityMode>?
     
     // Updated when the app returns, so that the weeks move on with the date.
     @State private var now = Date()
@@ -98,13 +87,28 @@ struct WeeklyGoalsView: View {
 
         List {
             Section {
+                HStack {
+                    PageTitle("Goals")
+                    Spacer()
+                    if let activitySelection {
+                        Picker("Activity", selection: activitySelection) {
+                            ForEach(ActivityMode.allCases, id: \.self) { mode in
+                                Text(mode.displayName).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .fixedSize()
+                    }
+                }
+            }
+            .pageHeaderRow()
+
+            Section {
                 GoalStreakSummary(weeklyMileage: weeklyMileage, goalManager: goalManager, activity: activity)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { streakRow.frame = $0 }
                     .onDisappear { streakRow.frame = nil }
                     // Has to come last: the modifiers above would hide it from the list.
                     .listRowInsets(EdgeInsets())
-            } header: {
-                Text("Goal Streak (weeks)")
             }
             
             Section {
@@ -149,22 +153,16 @@ struct WeeklyGoalsView: View {
                 }
             }
         }
-        .navigationTitle("Weekly Goals")
-        .navigationBarTitleDisplayMode(.inline)
+        // Close together, so that a goal can be typed without scrolling first.
+        .listSectionSpacing(12)
+        .contentMargins(.top, 16, for: .scrollContent)
+        .navigationTitle("")
+        .toolbarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
-        // Transparent, so GoalsView's background runs behind the picker and list.
+        // Transparent, so GoalsView's background shows.
         .scrollContentBackground(.hidden)
         .background {
             RowGlow(row: streakRow)
-                // The list cuts its rows off below the picker, so fade the glow out there too.
-                .mask {
-                    VStack(spacing: 0) {
-                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 40)
-                        Color.black
-                    }
-                    .ignoresSafeArea(edges: .bottom)
-                }
         }
         .onTapGesture {
             isEditingGoal = false

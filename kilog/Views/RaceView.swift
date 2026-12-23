@@ -14,6 +14,7 @@ struct RaceView: View {
     var settingsManager: SettingsManager
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingAddRace = false
+    @State private var showingPaceCalculator = false
     @State private var selectedRace: Race?
 
     // The two sources never overlap: older ones end where the Overview begins.
@@ -37,12 +38,16 @@ struct RaceView: View {
         NavigationStack {
             Form {
                 Section {
-                    NavigationLink {
-                        PaceCalculatorView()
-                    } label: {
-                        Label("Pace Calculator", systemImage: "stopwatch")
+                    PageTitle("Races")
+                    HStack(spacing: 12) {
+                        // Not a NavigationLink: in a list that takes over the whole row.
+                        Button("Pace Calculator", systemImage: "stopwatch") { showingPaceCalculator = true }
+                        Button("Add Race", systemImage: "plus") { showingAddRace = true }
+                            .disabled(raceManager.races.count >= RaceManager.maxRaces)
                     }
+                    .buttonStyle(PillButtonStyle())
                 }
+                .pageHeaderRow()
 
                 let workouts = workouts
                 let upcoming = raceManager.upcomingRaces
@@ -66,20 +71,11 @@ struct RaceView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .navigationTitle("Races")
-            .navigationBarTitleDisplayMode(.inline)
+            .contentMargins(.top, 16, for: .scrollContent)
+            .navigationTitle("")
+            .toolbarTitleDisplayMode(.inline)
             .appBackground()
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        showingAddRace = true
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .accessibilityLabel("Add Race")
-                    .disabled(raceManager.races.count >= RaceManager.maxRaces)
-                }
-            }
+            .navigationDestination(isPresented: $showingPaceCalculator) { PaceCalculatorView() }
             .sheet(isPresented: $showingAddRace) {
                 RaceEditor(raceManager: raceManager, race: nil)
             }

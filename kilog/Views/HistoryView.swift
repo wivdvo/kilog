@@ -8,7 +8,8 @@ import Charts
 
 // MARK: - History Card
 
-/// One chart on the History tab. Cards are user-arranged and persisted as JSON.
+/// One chart on the History tab. Earlier versions let the user arrange the cards;
+/// what they saved as JSON still applies.
 struct HistoryCard: Identifiable, Codable, Equatable {
     var id = UUID()
     var metric: HistoryMetric
@@ -52,7 +53,6 @@ struct HistoryView: View {
     @State private var selection: Date?
     @State private var pointsByMetric: [HistoryMetric: [HistoryPoint]] = [:]
     @State private var now = Date()
-    @State private var isEditing = false
     // Pulling to refresh has its own spinner.
     @State private var isPullRefreshing = false
 
@@ -70,8 +70,7 @@ struct HistoryView: View {
     }
 
     private var cards: [HistoryCard] {
-        get { (try? JSONDecoder().decode([HistoryCard].self, from: cardsData)) ?? HistoryCard.defaults }
-        nonmutating set { cardsData = (try? JSONEncoder().encode(newValue)) ?? Data() }
+        (try? JSONDecoder().decode([HistoryCard].self, from: cardsData)) ?? HistoryCard.defaults
     }
 
     private var calendar: Calendar {
@@ -190,15 +189,6 @@ struct HistoryView: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Edit") { isEditing = true }
-                }
-            }
-            .sheet(isPresented: $isEditing) {
-                HistoryCardEditor(
-                    cards: Binding(get: { cards }, set: { cards = $0 }),
-                    activity: activity
-                )
             }
         }
         // Opening the tab is what starts loading older workouts. Going to the
@@ -262,8 +252,6 @@ struct HistoryView: View {
                     }
                 }
 
-                YearTotalsCard(totals: yearTotals, activity: activity, now: Date(), calendar: calendar)
-
                 controls
 
                 if historyStore.isLoading && !isPullRefreshing {
@@ -285,6 +273,9 @@ struct HistoryView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 }
+
+                let cards = cards
+                let distanceCard = cards.first { $0.metric == .distance }
 
                 ForEach(cards) { card in
                     HistoryMetricCard(
@@ -308,7 +299,9 @@ struct HistoryView: View {
                         scrollX: $scrollX,
                         selection: $selection
                     )
+                    if card.id == distanceCard?.id { yearTotalsCard }
                 }
+                if distanceCard == nil { yearTotalsCard }
             }
             .padding()
             .cardGlows()
@@ -323,6 +316,10 @@ struct HistoryView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
         }
+    }
+
+    private var yearTotalsCard: some View {
+        YearTotalsCard(totals: yearTotals, activity: activity, now: Date(), calendar: calendar)
     }
 
     private var controls: some View {
@@ -556,47 +553,5 @@ private struct HistoryMetricCard: View {
             }
         }
         .font(.body)
-    }
-}
-
-// MARK: - Card Editor
-
-private struct HistoryCardEditor: View {
-    @Binding var cards: [HistoryCard]
-    let activity: ActivityMode
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                ForEach(cards) { card in
-                    Text(card.metric.title(for: activity))
-                }
-                .onMove { cards.move(fromOffsets: $0, toOffset: $1) }
-                .onDelete { cards.remove(atOffsets: $0) }
-            }
-            .environment(\.editMode, .constant(.active))
-            .scrollContentBackground(.hidden)
-            .appBackground()
-            .navigationTitle("Charts")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        ForEach(HistoryMetric.allCases) { metric in
-                            Button(metric.title(for: activity)) {
-                                cards.append(HistoryCard(metric: metric))
-                            }
-                        }
-                    } label: {
-                        Label("Add Chart", systemImage: "plus")
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
     }
 }

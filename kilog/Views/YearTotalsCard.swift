@@ -17,8 +17,8 @@ private let fullDateFormatter: DateFormatter = {
     return f
 }()
 
-/// This year so far next to last year by the same date. It doesn't follow the
-/// window and interval of the charts, so it sits above those controls.
+/// This year so far next to last year by the same date. Unlike the charts around
+/// it, it doesn't follow the chosen window and interval.
 struct YearTotalsCard: View {
     // Nil while older workouts are missing; the card then shows dashes, so the
     // charts below don't jump when the totals arrive.

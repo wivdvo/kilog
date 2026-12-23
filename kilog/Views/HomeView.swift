@@ -179,6 +179,18 @@ struct HomeView: View {
                 } else {
                     HealthAccessPrompt(healthKitManager: healthKitManager)
                 }
+
+                NavigationLink {
+                    SettingsView(
+                        settingsManager: settingsManager,
+                        weeklyGoalManager: weeklyGoalManager,
+                        cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
+                        healthKitManager: healthKitManager
+                    )
+                } label: {
+                    Label("Settings", systemImage: "gearshape")
+                }
+                .buttonStyle(PillButtonStyle())
             }
             .padding()
             .cardGlows()
@@ -215,20 +227,6 @@ struct HomeView: View {
             .appBackground()
             .navigationTitle("")
             .toolbarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    NavigationLink {
-                        SettingsView(
-                            settingsManager: settingsManager,
-                            weeklyGoalManager: weeklyGoalManager,
-                            cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
-                            healthKitManager: healthKitManager
-                        )
-                    } label: {
-                        Label("Settings", systemImage: "gearshape")
-                    }
-                }
-            }
         }
     }
 }
