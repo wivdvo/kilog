@@ -26,8 +26,8 @@ struct HomeView: View {
     // The reminder last dismissed for each activity (see `goalReminderKey`).
     @AppStorage("dismissedGoalReminder_run") private var dismissedRunReminder = ""
     @AppStorage("dismissedGoalReminder_bike") private var dismissedBikeReminder = ""
-    // Persisted so the app reopens on whichever activity was last shown.
     @State private var showingSettings = false
+    // Persisted so the app reopens on whichever activity was last shown.
     @AppStorage("selectedActivity") private var selectedActivity: ActivityMode = .run
 
     // MARK: Computed Properties
