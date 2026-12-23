@@ -25,8 +25,9 @@ struct PlanView: View {
     // The day whose session is being moved, until a new day is tapped.
     @State private var movingFrom: Date?
     @State private var editedDay: EditedDay?
-    // Counts the taps on days, to scroll to the card also when the same day is tapped again.
-    @State private var dayTaps = 0
+    // Counts the taps on days and the closed editors, to scroll to the card also
+    // when the same day is tapped again or its card has grown.
+    @State private var cardScrolls = 0
     @State private var tallestDayCard: CGFloat = 0
 
     private let dayCardID = "dayCard"
@@ -92,7 +93,7 @@ struct PlanView: View {
                     .padding()
                     .cardGlows()
                 }
-                .onChange(of: dayTaps) {
+                .onChange(of: cardScrolls) {
                     // Only as far as needed, so the calendar stays put once the card is in view.
                     withAnimation { proxy.scrollTo(dayCardID) }
                 }
@@ -105,7 +106,7 @@ struct PlanView: View {
             .navigationTitle("")
             .toolbarTitleDisplayMode(.inline)
             .sensoryFeedback(.selection, trigger: selected)
-            .sheet(item: $editedDay) { edited in
+            .sheet(item: $editedDay, onDismiss: { cardScrolls += 1 }) { edited in
                 SessionEditor(planManager: planManager, day: edited.day,
                               weekTotals: { totals(ofWeek: TrainingPlan.week(of: edited.day), in: plan, replacing: edited.day, with: $0) },
                               onMove: { movingFrom = edited.day })
@@ -178,7 +179,7 @@ struct PlanView: View {
         // Stay on this month, also for a day of the month before or after it.
         shownMonth = shownMonth ?? startOfMonth(selection ?? plan.today)
         selection = day
-        dayTaps += 1
+        cardScrolls += 1
     }
 
     // MARK: Weeks
