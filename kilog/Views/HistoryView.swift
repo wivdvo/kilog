@@ -157,13 +157,21 @@ struct HistoryView: View {
             // Keep today on the right edge while older data arrives, unless
             // the user has scrolled back.
             let oldLength = window.length(domain: max(now.timeIntervalSince(oldStart), 86_400))
-            if isPinnedToToday(leading: scrollX, length: oldLength) { pinToToday() }
+            if isPinnedToToday(leading: scrollX, length: oldLength) {
+                pinToToday()
+            } else {
+                // Run and Bike data can start at different times.
+                scrollX = max(domainStart, min(scrollX, now.addingTimeInterval(-visibleLength)))
+            }
         }
         .onChange(of: window) { oldWindow, _ in
             intervalOverride = nil
             // Keep the right edge where it was.
             let trailing = min(scrollX.addingTimeInterval(oldWindow.length(domain: domainLength)), now)
             scrollX = max(domainStart, trailing.addingTimeInterval(-visibleLength))
+            // In the same update as the position: the chart drops a new position
+            // when its points are replaced right after it.
+            recomputePoints()
         }
         .onAppear {
             let wasPinned = isPinnedToToday(leading: scrollX, length: visibleLength)
@@ -402,6 +410,9 @@ private struct HistoryDistanceCard: View {
             }
         }
         .frame(height: 160)
+        // A chart that stays keeps its old place when its range changes, so it
+        // would no longer match `scrollX`.
+        .id(domain.lowerBound)
     }
 
     private var footer: some View {
