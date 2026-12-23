@@ -24,22 +24,8 @@ enum DemoHealthData {
         )
     }
 
-    private static var heartRateGranted = false
-
     static func historyStore() -> HistoryStore {
-        HistoryStore(
-            queryWorkouts: { try await query($0, $1, $2) },
-            averageHeartRate: { workout, _ in
-                // Heart rate only for the last ~18 months, like a newer watch.
-                guard workout.start > Date().addingTimeInterval(-540 * 86_400), workout.distanceKm > 0 else {
-                    return nil
-                }
-                let secondsPerKm = workout.duration / workout.distanceKm
-                return 150 + (330 - secondsPerKm) / 6 + workout.start.timeIntervalSince1970.truncatingRemainder(dividingBy: 7)
-            },
-            heartRateAuthorizationStatus: { heartRateGranted ? .unnecessary : .shouldRequest },
-            requestHeartRateAuthorization: { heartRateGranted = true }
-        )
+        HistoryStore(queryWorkouts: { try await query($0, $1, $2) })
     }
 
     private static func query(_ predicate: NSPredicate, _ start: Date, _ end: Date) async throws -> [HKWorkout] {

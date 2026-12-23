@@ -17,17 +17,15 @@ private let fullDateFormatter: DateFormatter = {
     return f
 }()
 
-/// This year so far next to last year by the same date. Unlike the charts around
+/// This year so far next to last year by the same date. Unlike the chart above
 /// it, it doesn't follow the chosen window and interval.
 struct YearTotalsCard: View {
     // Nil while older workouts are missing; the card then shows dashes, so the
-    // charts below don't jump when the totals arrive.
+    // page doesn't jump when the totals arrive.
     let totals: YearTotals?
     let activity: ActivityMode
     let now: Date
     let calendar: Calendar
-
-    private static let metrics: [HistoryMetric] = [.distance, .time, .count]
 
     private var year: Int { calendar.component(.year, from: now) }
     private var showsLastYear: Bool { totals == nil || totals?.lastYear != nil }
@@ -60,17 +58,10 @@ struct YearTotalsCard: View {
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
 
-                ForEach(Self.metrics) { metric in
-                    GridRow {
-                        Text(metric.title(for: activity))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        value(metric, of: totals?.thisYear, year: year)
-                            .fontWeight(.semibold)
-                        if showsLastYear {
-                            value(metric, of: totals?.lastYear, year: year - 1)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                row("Distance") { String(format: "%.1f km", $0.distanceKm) }
+                row("Time") { String(format: "%.1f h", $0.duration / 3600) }
+                row(activity == .bike ? "Rides" : "Runs") {
+                    "\($0.count)" + (activity == .bike ? " rides" : " runs")
                 }
             }
             .font(.body)
@@ -87,10 +78,21 @@ struct YearTotalsCard: View {
         .glowCard()
     }
 
-    private func value(_ metric: HistoryMetric, of tally: Tally?, year: Int) -> some View {
-        let text = tally.flatMap { metric.value($0, activity: activity) }
-            .map { metric.format($0, activity: activity) }
-        return Text(text ?? "–")
+    private func row(_ title: LocalizedStringKey, text: (Tally) -> String) -> some View {
+        GridRow {
+            Text(title)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            value(totals.map { text($0.thisYear) }, year: year)
+                .fontWeight(.semibold)
+            if showsLastYear {
+                value(totals?.lastYear.map(text), year: year - 1)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func value(_ text: String?, year: Int) -> some View {
+        Text(text ?? "–")
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .accessibilityLabel("\(String(year)): \(text ?? "not loaded")")

@@ -6,17 +6,6 @@
 import SwiftUI
 import Charts
 
-// MARK: - History Card
-
-/// One chart on the History tab. Earlier versions let the user arrange the cards;
-/// what they saved as JSON still applies.
-struct HistoryCard: Identifiable, Codable, Equatable {
-    var id = UUID()
-    var metric: HistoryMetric
-
-    static let defaults = [HistoryCard(metric: .distance), HistoryCard(metric: .pace)]
-}
-
 // Cached formatters for bucket labels.
 private let shortDateFormatter: DateFormatter = {
     let f = DateFormatter()
@@ -32,8 +21,7 @@ private let monthLabelFormatter: DateFormatter = {
 
 // MARK: - History View
 
-/// Long-range charts over all Health data. Every card shares the same window,
-/// interval and scroll position, so metrics line up for the same period.
+/// The distance over all Health data, and this year next to the last one.
 /// Older workouts are only loaded once this tab is opened; the Overview's
 /// recent weeks are reused rather than fetched again.
 struct HistoryView: View {
@@ -45,13 +33,12 @@ struct HistoryView: View {
     // A hand-picked interval lasts until the window changes; otherwise each
     // window uses its own default.
     @State private var intervalOverride: HistoryInterval?
-    @AppStorage("history.cards") private var cardsData = Data()
     @Environment(\.scenePhase) private var scenePhase
-    // Leading edge of the visible range, shared by every card.
+    // Leading edge of the visible range.
     @State private var scrollX = Date()
     @State private var hasPositioned = false
     @State private var selection: Date?
-    @State private var pointsByMetric: [HistoryMetric: [HistoryPoint]] = [:]
+    @State private var points: [HistoryPoint] = []
     @State private var now = Date()
     // Pulling to refresh has its own spinner.
     @State private var isPullRefreshing = false
@@ -67,10 +54,6 @@ struct HistoryView: View {
             return selectedActivity
         }
         return settingsManager.includeCycling && !settingsManager.includeRunning ? .bike : .run
-    }
-
-    private var cards: [HistoryCard] {
-        (try? JSONDecoder().decode([HistoryCard].self, from: cardsData)) ?? HistoryCard.defaults
     }
 
     private var calendar: Calendar {
@@ -92,15 +75,11 @@ struct HistoryView: View {
     // show a total that is too low.
     private var yearTotals: YearTotals? {
         guard historyStore.olderWorkouts[activity] != nil, historyStore.error == nil else { return nil }
-        return YearTotals(workouts: workouts, activity: activity, now: Date(), calendar: calendar)
+        return YearTotals(workouts: workouts, now: Date(), calendar: calendar)
     }
 
     private var interval: HistoryInterval {
         intervalOverride ?? window.defaultInterval
-    }
-
-    private var showsHeartRate: Bool {
-        cards.contains { $0.metric == .heartRate }
     }
 
     // Starts at the first month with data (the coarsest bucket), so switching
@@ -131,28 +110,13 @@ struct HistoryView: View {
     // Everything the charted points depend on; scrolling isn't part of it.
     private struct PointsKey: Equatable {
         let workouts: [WorkoutSummary]
-        let heartRates: [UUID: Double]
-        let metrics: [HistoryMetric]
-        let activity: ActivityMode
         let interval: HistoryInterval
-    }
-
-    private var pointsKey: PointsKey {
-        PointsKey(workouts: workouts, heartRates: showsHeartRate ? historyStore.heartRates : [:],
-                  metrics: cards.map(\.metric), activity: activity, interval: interval)
     }
 
     private func recomputePoints() {
         now = Date()
-        var result: [HistoryMetric: [HistoryPoint]] = [:]
-        for metric in Set(cards.map(\.metric)) {
-            result[metric] = HistorySeries.points(
-                workouts: workouts, heartRates: historyStore.heartRates, metric: metric,
-                activity: activity, interval: interval,
-                from: domainStart, to: now, calendar: calendar
-            )
-        }
-        pointsByMetric = result
+        points = HistorySeries.points(workouts: workouts, interval: interval,
+                                      from: domainStart, to: now, calendar: calendar)
     }
 
     /// Reads the recent weeks and the older workouts again.
@@ -188,16 +152,7 @@ struct HistoryView: View {
             guard scenePhase == .active, let configuration else { return }
             await historyStore.load(configuration)
         }
-        .task(id: showsHeartRate) {
-            if showsHeartRate { await historyStore.checkHeartRateAccess() }
-        }
-        .task(id: HeartRateRequest(ids: showsHeartRate ? workouts.map(\.id) : [],
-                                   access: historyStore.heartRateAccess,
-                                   isActive: scenePhase == .active)) {
-            guard showsHeartRate, scenePhase == .active else { return }
-            await historyStore.loadHeartRates(for: workouts)
-        }
-        .onChange(of: pointsKey, initial: true) { recomputePoints() }
+        .onChange(of: PointsKey(workouts: workouts, interval: interval), initial: true) { recomputePoints() }
         .onChange(of: domainStart) { oldStart, _ in
             // Keep today on the right edge while older data arrives, unless
             // the user has scrolled back.
@@ -216,12 +171,6 @@ struct HistoryView: View {
             if !hasPositioned || wasPinned { pinToToday() }
             hasPositioned = true
         }
-    }
-
-    private struct HeartRateRequest: Equatable {
-        let ids: [UUID]
-        let access: HistoryStore.HeartRateAccess
-        let isActive: Bool
     }
 
     private var content: some View {
@@ -265,36 +214,22 @@ struct HistoryView: View {
                     .foregroundStyle(.secondary)
                 }
 
-                let cards = cards
-                let distanceCard = cards.first { $0.metric == .distance }
+                HistoryDistanceCard(
+                    points: points,
+                    distanceKm: HistorySeries.distance(of: workouts, from: scrollX,
+                                                       to: scrollX.addingTimeInterval(visibleLength)),
+                    interval: interval,
+                    domain: domainStart...now,
+                    visibleLength: visibleLength,
+                    visibleRange: scrollX...scrollX.addingTimeInterval(visibleLength),
+                    color: settingsManager.primaryColor,
+                    showToday: isPinnedToToday(leading: scrollX, length: visibleLength)
+                        ? nil : { withAnimation { pinToToday() } },
+                    scrollX: $scrollX,
+                    selection: $selection
+                )
 
-                ForEach(cards) { card in
-                    HistoryMetricCard(
-                        metric: card.metric,
-                        activity: activity,
-                        points: pointsByMetric[card.metric] ?? [],
-                        summary: HistorySeries.summary(
-                            workouts: workouts, heartRates: historyStore.heartRates,
-                            metric: card.metric, activity: activity,
-                            from: scrollX, to: scrollX.addingTimeInterval(visibleLength)
-                        ),
-                        window: window,
-                        interval: interval,
-                        domain: domainStart...now,
-                        visibleLength: visibleLength,
-                        visibleRange: scrollX...scrollX.addingTimeInterval(visibleLength),
-                        color: settingsManager.primaryColor,
-                        needsHeartRateAccess: card.metric == .heartRate && historyStore.heartRateAccess == .needsRequest,
-                        heartRateAccessFailed: historyStore.heartRateAccessError != nil,
-                        requestHeartRateAccess: { Task { await historyStore.requestHeartRateAccess() } },
-                        showToday: isPinnedToToday(leading: scrollX, length: visibleLength)
-                            ? nil : { withAnimation { pinToToday() } },
-                        scrollX: $scrollX,
-                        selection: $selection
-                    )
-                    if card.id == distanceCard?.id { yearTotalsCard }
-                }
-                if distanceCard == nil { yearTotalsCard }
+                YearTotalsCard(totals: yearTotals, activity: activity, now: Date(), calendar: calendar)
             }
             .padding()
             .cardGlows()
@@ -309,10 +244,6 @@ struct HistoryView: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
         }
-    }
-
-    private var yearTotalsCard: some View {
-        YearTotalsCard(totals: yearTotals, activity: activity, now: Date(), calendar: calendar)
     }
 
     private var controls: some View {
@@ -330,23 +261,18 @@ struct HistoryView: View {
     }
 }
 
-// MARK: - Metric Card
+// MARK: - Distance Card
 
-private struct HistoryMetricCard: View {
-    let metric: HistoryMetric
-    let activity: ActivityMode
+private struct HistoryDistanceCard: View {
     let points: [HistoryPoint]
-    let summary: Double?
-    let window: HistoryWindow
+    /// Over the visible range.
+    let distanceKm: Double
     let interval: HistoryInterval
     let domain: ClosedRange<Date>
     let visibleLength: TimeInterval
     let visibleRange: ClosedRange<Date>
     let color: Color
-    let needsHeartRateAccess: Bool
-    let heartRateAccessFailed: Bool
-    let requestHeartRateAccess: () -> Void
-    /// Scrolls back to today. Nil while the charts already end there.
+    /// Scrolls back to today. Nil while the chart already ends there.
     let showToday: (() -> Void)?
     @Binding var scrollX: Date
     @Binding var selection: Date?
@@ -360,13 +286,6 @@ private struct HistoryMetricCard: View {
 
     private var completePoints: [HistoryPoint] {
         points.filter { !$0.isPartial }
-    }
-
-    // Consecutive buckets form a line; buckets with no value break it.
-    private var segments: [[HistoryPoint]] {
-        Dictionary(grouping: completePoints, by: \.segment)
-            .sorted { $0.key < $1.key }
-            .map(\.value)
     }
 
     // Lines alone get unreadable dots once many buckets are on screen.
@@ -387,16 +306,6 @@ private struct HistoryMetricCard: View {
         return (.year, 1, .dateTime.year())
     }
 
-    // Pace ticks land on whole half-minutes or minutes; other metrics use
-    // the automatic decimal steps.
-    private var yAxisValues: AxisMarkValues {
-        guard metric == .pace, activity == .run,
-              let low = points.map(\.value).min(), let high = points.map(\.value).max() else {
-            return .automatic
-        }
-        return .stride(by: high - low > 150 ? 60 : 30)
-    }
-
     private func label(for point: HistoryPoint) -> String {
         switch interval {
         case .week, .twoWeeks:
@@ -410,74 +319,51 @@ private struct HistoryMetricCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(metric.title(for: activity))
+                Text("Distance")
                     .font(.title2)
                     .bold()
                 Spacer()
                 // Not in the top bar, which would push the page down when it appears.
-                if let showToday, !needsHeartRateAccess {
+                if let showToday {
                     Button("Today", action: showToday)
                         .font(.subheadline)
                 }
             }
 
-            if needsHeartRateAccess {
-                VStack(spacing: 12) {
-                    Text("Average heart rate needs access to your heart rate data.")
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
-                    if heartRateAccessFailed {
-                        Text("Couldn’t request access. Please try again.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    Button("Allow Heart Rate", action: requestHeartRateAccess)
-                        .buttonStyle(.borderedProminent)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
-            } else {
-                chart
-                footer
-            }
+            chart
+            footer
         }
         .padding()
         .glowCard()
     }
 
     private var chart: some View {
-        let inverted = metric.isInverted(for: activity)
         let stride = axisStride
         return Chart {
-            // One series per segment, so lines stop at gaps instead of bridging them.
-            LinePlot(
-                segments.filter { $0.count > 1 }.flatMap { $0 },
-                x: .value("Date", \.x), y: .value("Value", \.value), series: .value("Segment", \.segment)
-            )
-            .foregroundStyle(color)
-            .lineStyle(StrokeStyle(lineWidth: 2))
+            LinePlot(completePoints, x: .value("Date", \.x), y: .value("Distance", \.distanceKm))
+                .foregroundStyle(color)
+                .lineStyle(StrokeStyle(lineWidth: 2))
 
-            PointPlot(
-                showsAllPoints ? completePoints : segments.filter { $0.count == 1 }.flatMap { $0 },
-                x: .value("Date", \.x), y: .value("Value", \.value)
-            )
-            .foregroundStyle(color)
-            .symbolSize(24)
+            // A single point has no line.
+            PointPlot(showsAllPoints || completePoints.count == 1 ? completePoints : [],
+                      x: .value("Date", \.x), y: .value("Distance", \.distanceKm))
+                .foregroundStyle(color)
+                .symbolSize(24)
 
             // The bucket in progress is drawn faded so its dip reads as unfinished.
             if let partial = points.last, partial.isPartial {
-                if let previous = completePoints.last, previous.segment == partial.segment {
+                if let previous = completePoints.last {
                     ForEach([previous, partial]) { point in
                         LineMark(
                             x: .value("Date", point.x),
-                            y: .value("Value", point.value),
+                            y: .value("Distance", point.distanceKm),
                             series: .value("Series", "partial")
                         )
                     }
                     .foregroundStyle(color.opacity(0.5))
                     .lineStyle(StrokeStyle(lineWidth: 2, dash: [4, 4]))
                 }
-                PointMark(x: .value("Date", partial.x), y: .value("Value", partial.value))
+                PointMark(x: .value("Date", partial.x), y: .value("Distance", partial.distanceKm))
                     .foregroundStyle(color.opacity(0.5))
                     .symbolSize(24)
             }
@@ -486,14 +372,13 @@ private struct HistoryMetricCard: View {
                 RuleMark(x: .value("Selected", selectedPoint.x))
                     .foregroundStyle(color.opacity(0.3))
                     .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 5]))
-                PointMark(x: .value("Date", selectedPoint.x), y: .value("Value", selectedPoint.value))
+                PointMark(x: .value("Date", selectedPoint.x), y: .value("Distance", selectedPoint.distanceKm))
                     .foregroundStyle(color)
                     .symbolSize(90)
             }
         }
         .chartXScale(domain: domain)
-        // Sums start at zero; averages (pace, speed, heart rate) zoom to their range.
-        .chartYScale(domain: .automatic(includesZero: metric.isAdditive || metric == .longest, reversed: inverted))
+        .chartYScale(domain: .automatic(includesZero: true))
         .chartScrollableAxes(.horizontal)
         .chartXVisibleDomain(length: visibleLength)
         .chartScrollPosition(x: $scrollX)
@@ -506,10 +391,11 @@ private struct HistoryMetricCard: View {
             }
         }
         .chartYAxis {
-            AxisMarks(position: .leading, values: yAxisValues) { value in
+            AxisMarks(position: .leading) { value in
                 AxisValueLabel {
-                    if let number = value.as(Double.self) {
-                        Text(metric.axisLabel(number, activity: activity))
+                    if let km = value.as(Double.self) {
+                        // Ticks can fall between whole numbers when the range is narrow.
+                        Text(String(format: km.rounded() == km ? "%.0f km" : "%.1f km", km))
                     }
                 }
                 AxisGridLine()
@@ -525,19 +411,12 @@ private struct HistoryMetricCard: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 // A week-long bucket is already a weekly figure.
-                valueRow(selectedPoint.value,
-                         days: interval == .twoWeeks || interval == .month ? selectedPoint.days : nil)
+                valueRow(selectedPoint.distanceKm, perWeek: interval == .week ? nil : selectedPoint.perWeek)
             } else {
                 Text("\(shortDateFormatter.string(from: visibleRange.lowerBound)) – \(shortDateFormatter.string(from: visibleRange.upperBound))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                if let summary {
-                    valueRow(summary, days: visibleLength / 86_400)
-                } else {
-                    Text("No data")
-                        .font(.body)
-                        .fontWeight(.semibold)
-                }
+                valueRow(distanceKm, perWeek: HistorySeries.perWeek(distanceKm, days: visibleLength / 86_400))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -545,13 +424,13 @@ private struct HistoryMetricCard: View {
         .insetPanel()
     }
 
-    /// The value, followed by its weekly rate when it's a sum over `days`.
-    private func valueRow(_ value: Double, days: Double?) -> some View {
+    /// The distance, followed by its weekly rate.
+    private func valueRow(_ km: Double, perWeek: Double?) -> some View {
         HStack(spacing: 6) {
-            Text(metric.format(value, activity: activity))
+            Text(String(format: "%.1f km", km))
                 .fontWeight(.semibold)
-            if let days, let rate = metric.perWeek(value, days: days) {
-                Text("· " + metric.format(rate, activity: activity, perWeek: true))
+            if let perWeek {
+                Text(String(format: "· %.1f km/wk", perWeek))
                     .foregroundStyle(.secondary)
             }
         }

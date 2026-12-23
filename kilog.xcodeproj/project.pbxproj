@@ -543,8 +543,8 @@
 				INFOPLIST_KEY_CFBundleDisplayName = kilog;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "kilog reads your running, cycling, hiking and walking workouts to show your distances, goals and history, and your heart rate to show your average heart rate during workouts.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "kilog only reads your workouts and heart rate to show your training statistics; it does not write any data to Health.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "kilog reads your running, cycling, hiking and walking workouts to show your distances, goals and history.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "kilog only reads your workouts to show your training statistics; it does not write any data to Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
@@ -586,8 +586,8 @@
 				INFOPLIST_KEY_CFBundleDisplayName = kilog;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "kilog reads your running, cycling, hiking and walking workouts to show your distances, goals and history, and your heart rate to show your average heart rate during workouts.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "kilog only reads your workouts and heart rate to show your training statistics; it does not write any data to Health.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "kilog reads your running, cycling, hiking and walking workouts to show your distances, goals and history.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "kilog only reads your workouts to show your training statistics; it does not write any data to Health.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;

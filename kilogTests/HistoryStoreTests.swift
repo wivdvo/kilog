@@ -136,67 +136,6 @@ struct HistoryStoreTests {
         #expect(store.olderWorkouts[.run]?.count == 1)
     }
 
-    // MARK: Heart rate
-
-    private func summary(_ daysAgo: Double) -> WorkoutSummary {
-        WorkoutSummary(start: end.addingTimeInterval(-86_400 * daysAgo), type: .running,
-                       distanceKm: 10, duration: 3600)
-    }
-
-    @Test func heartRatePrefersTheWorkoutsOwnSource() async {
-        let own = summary(1)
-        let fallback = summary(2)
-        let store = HistoryStore(
-            averageHeartRate: { workout, ownSourceOnly in
-                if workout.id == own.id { return ownSourceOnly ? 150 : 170 }
-                return ownSourceOnly ? nil : 140
-            },
-            heartRateAuthorizationStatus: { .unnecessary })
-        await store.checkHeartRateAccess()
-        await store.loadHeartRates(for: [own, fallback])
-        #expect(store.heartRates == [own.id: 150, fallback.id: 140])
-    }
-
-    @Test func heartRatesWaitForAccessAndAreQueriedOncePerWorkout() async {
-        var queried: [Date] = []
-        let older = summary(3)
-        let newer = summary(1)
-        let store = HistoryStore(
-            averageHeartRate: { workout, ownSourceOnly in
-                if ownSourceOnly { queried.append(workout.start) }
-                return nil
-            },
-            heartRateAuthorizationStatus: { .shouldRequest },
-            requestHeartRateAuthorization: {})
-        await store.checkHeartRateAccess()
-        await store.loadHeartRates(for: [older, newer])
-        #expect(store.heartRateAccess == .needsRequest)
-        #expect(queried.isEmpty)
-        await store.requestHeartRateAccess()
-        await store.loadHeartRates(for: [older, newer])
-        await store.loadHeartRates(for: [older, newer])
-        // Newest first, so the default (recent) window fills in first.
-        #expect(queried == [newer.start, older.start])
-    }
-
-    @Test func failedHeartRateRequestIsNotAWorkoutErrorAndCanBeRetried() async {
-        var fail = true
-        let store = HistoryStore(
-            queryWorkouts: { _, _, _ in [] },
-            heartRateAuthorizationStatus: { .shouldRequest },
-            requestHeartRateAuthorization: { if fail { throw Failure.unavailable } })
-        await store.load(config())
-        await store.checkHeartRateAccess()
-        await store.requestHeartRateAccess()
-        #expect(store.error == nil)
-        #expect(store.heartRateAccessError != nil)
-        #expect(store.heartRateAccess == .needsRequest)
-        fail = false
-        await store.requestHeartRateAccess()
-        #expect(store.heartRateAccessError == nil)
-        #expect(store.heartRateAccess == .ready)
-    }
-
     @Test func returningToLoadedSettingsClearsAnotherSettingsError() async {
         var fail = false
         let store = HistoryStore(queryWorkouts: { _, _, _ in

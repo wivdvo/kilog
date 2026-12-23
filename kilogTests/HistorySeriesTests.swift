@@ -22,13 +22,9 @@ struct HistorySeriesTests {
                        distanceKm: km, duration: minutes * 60)
     }
 
-    private func points(_ workouts: [WorkoutSummary], metric: HistoryMetric = .distance,
-                        activity: ActivityMode = .run, interval: HistoryInterval,
-                        from: Date, now: Date,
-                        heartRates: [UUID: Double] = [:]) -> [HistoryPoint] {
-        HistorySeries.points(workouts: workouts, heartRates: heartRates, metric: metric,
-                             activity: activity, interval: interval,
-                             from: from, to: now, calendar: Self.calendar)
+    private func points(_ workouts: [WorkoutSummary], interval: HistoryInterval,
+                        from: Date, now: Date) -> [HistoryPoint] {
+        HistorySeries.points(workouts: workouts, interval: interval, from: from, to: now, calendar: Self.calendar)
     }
 
     @Test func weekBucketsStartOnMondayAndSumDistance() {
@@ -36,17 +32,17 @@ struct HistorySeriesTests {
                              run(date(2026, 9, 28), km: 8)],
                             interval: .week, from: date(2026, 9, 21), now: date(2026, 9, 30, 12))
         #expect(result.map(\.start) == [date(2026, 9, 21), date(2026, 9, 28)])
-        #expect(result.map(\.value) == [15, 8])
+        #expect(result.map(\.distanceKm) == [15, 8])
         #expect(result.map(\.isPartial) == [false, true])
     }
 
     @Test func monthsPlotTotalsAndWeeklyRatesUseTheirLength() {
         let result = points([run(date(2026, 2, 10), km: 40), run(date(2026, 3, 10), km: 31)],
                             interval: .month, from: date(2026, 2, 1), now: date(2026, 4, 15))
-        #expect(result.map(\.value) == [40, 31, 0])
+        #expect(result.map(\.distanceKm) == [40, 31, 0])
         // February: 40 km over 4 weeks. March: 31 km over 31/7 weeks.
-        #expect(HistoryMetric.distance.perWeek(result[0].value, days: result[0].days) == 10)
-        #expect(abs(HistoryMetric.distance.perWeek(result[1].value, days: result[1].days)! - 7) < 1e-9)
+        #expect(result[0].perWeek == 10)
+        #expect(abs(result[1].perWeek - 7) < 1e-9)
     }
 
     @Test func partialBucketCountsDaysThroughToday() {
@@ -54,12 +50,7 @@ struct HistorySeriesTests {
                             from: date(2026, 9, 1), now: date(2026, 9, 3, 12))
         // 21 km over Sep 1–3 is a 49 km/wk rate, not 21 km spread over all of September.
         #expect(result[0].days == 3)
-        #expect(HistoryMetric.distance.perWeek(result[0].value, days: result[0].days) == 49)
-    }
-
-    @Test func averagesHaveNoWeeklyRate() {
-        #expect(HistoryMetric.pace.perWeek(300, days: 14) == nil)
-        #expect(HistoryMetric.longest.perWeek(21, days: 14) == nil)
+        #expect(result[0].perWeek == 49)
     }
 
     @Test func twoWeekBucketsKeepFixedPairsWhateverTheRangeStart() {
@@ -70,65 +61,15 @@ struct HistorySeriesTests {
         let fromMidPair = points(workouts, interval: .twoWeeks, from: date(2026, 9, 14), now: now)
         // Pairs anchored at Monday 2001-01-01: Sep 7–20 and Sep 21–Oct 4.
         #expect(fromPairStart.map(\.start) == [date(2026, 9, 7), date(2026, 9, 21)])
-        #expect(fromPairStart.map(\.value) == [7, 5])
+        #expect(fromPairStart.map(\.distanceKm) == [7, 5])
         #expect(fromMidPair.map(\.start) == fromPairStart.map(\.start))
     }
 
-    @Test func paceIsDistanceWeightedAndIgnoresHikes() {
-        let workouts = [run(date(2026, 9, 21), km: 5, minutes: 20),
-                        run(date(2026, 9, 22), km: 30, minutes: 180),
-                        run(date(2026, 9, 23), km: 10, minutes: 150, type: .hiking)]
-        let now = date(2026, 9, 30, 12)
-        let pace = points(workouts, metric: .pace, interval: .week, from: date(2026, 9, 21), now: now)
-        let distance = points(workouts, interval: .week, from: date(2026, 9, 21), now: now)
-        // (20 + 180) min over 35 km, not the 5:00 /km mean of the two paces.
-        #expect(abs(pace[0].value - 12_000.0 / 35) < 1e-9)
-        #expect(distance[0].value == 45)
-    }
-
-    @Test func bikePaceMetricIsSpeed() {
-        let ride = run(date(2026, 9, 21), km: 30, minutes: 60, type: .cycling)
-        let result = points([ride], metric: .pace, activity: .bike, interval: .week,
-                            from: date(2026, 9, 21), now: date(2026, 9, 30, 12))
-        #expect(result[0].value == 30)
-    }
-
-    @Test func averagesLeaveGapsWhereAdditiveMetricsShowZero() {
-        let workouts = [run(date(2026, 9, 7), km: 10, minutes: 50), run(date(2026, 9, 21), km: 10, minutes: 60)]
-        let now = date(2026, 9, 27, 12)
-        let from = date(2026, 9, 7)
-        #expect(points(workouts, metric: .pace, interval: .week, from: from, now: now).map(\.start)
-                == [date(2026, 9, 7), date(2026, 9, 21)])
-        #expect(points(workouts, metric: .longest, interval: .week, from: from, now: now).count == 2)
-        #expect(points(workouts, interval: .week, from: from, now: now).map(\.value) == [10, 0, 10])
-    }
-
-    @Test func emptyBucketsBreakTheLineIntoSegments() {
-        let workouts = [run(date(2026, 9, 7), km: 10), run(date(2026, 9, 14), km: 10),
-                        run(date(2026, 9, 28), km: 10)]
-        let now = date(2026, 10, 1, 12)
-        let pace = points(workouts, metric: .pace, interval: .week, from: date(2026, 9, 7), now: now)
-        let distance = points(workouts, interval: .week, from: date(2026, 9, 7), now: now)
-        #expect(pace.map(\.segment) == [0, 0, 1])
-        #expect(Set(distance.map(\.segment)) == [0])
-    }
-
-    @Test func heartRateIsDurationWeightedOverRunsThatHaveIt() {
-        let long = run(date(2026, 9, 21), km: 12, minutes: 60)
-        let short = run(date(2026, 9, 22), km: 6, minutes: 30)
-        let noHR = run(date(2026, 9, 23), km: 6, minutes: 30)
-        let hike = run(date(2026, 9, 24), km: 8, minutes: 120, type: .hiking)
-        let result = points([long, short, noHR, hike], metric: .heartRate, interval: .week,
-                            from: date(2026, 9, 21), now: date(2026, 9, 30, 12),
-                            heartRates: [long.id: 150, short.id: 180, hike.id: 100])
-        #expect(result.map(\.value) == [160])
-    }
-
-    @Test func longestPicksTheLongestRunInTheBucket() {
-        let result = points([run(date(2026, 9, 21), km: 8), run(date(2026, 9, 26), km: 21)],
-                            metric: .longest, interval: .week,
-                            from: date(2026, 9, 21), now: date(2026, 9, 30, 12))
-        #expect(result.map(\.value) == [21])
+    @Test func hikesCountAndWeeksWithoutWorkoutsAreZero() {
+        let workouts = [run(date(2026, 9, 7), km: 10), run(date(2026, 9, 8), km: 5, type: .hiking),
+                        run(date(2026, 9, 21), km: 10)]
+        let result = points(workouts, interval: .week, from: date(2026, 9, 7), now: date(2026, 9, 27, 12))
+        #expect(result.map(\.distanceKm) == [15, 0, 10])
     }
 
     @Test func partialBucketIsPlottedNoLaterThanNow() {
@@ -140,14 +81,12 @@ struct HistorySeriesTests {
         #expect(result[1].x == now)
     }
 
-    @Test func summaryTotalsTheRangeAndAveragesItPerWeek() {
+    @Test func theVisibleRangeIsTotaledAndAveragedPerWeek() {
         let workouts = [run(date(2026, 9, 1), km: 30), run(date(2026, 9, 10), km: 40),
                         run(date(2026, 9, 20), km: 100)]
         let from = date(2026, 9, 1), to = date(2026, 9, 15)
-        let total = HistorySeries.summary(workouts: workouts, heartRates: [:], metric: .distance,
-                                          activity: .run, from: from, to: to)
-        #expect(total == 70)
-        #expect(HistoryMetric.distance.perWeek(70, days: 14) == 35)
+        #expect(HistorySeries.distance(of: workouts, from: from, to: to) == 70)
+        #expect(HistorySeries.perWeek(70, days: 14) == 35)
     }
 
     @Test func longerWindowsDefaultToCoarserIntervals() {
@@ -165,7 +104,7 @@ struct HistorySeriesTests {
     // MARK: Year totals
 
     private func yearTotals(_ workouts: [WorkoutSummary], now: Date) -> YearTotals {
-        YearTotals(workouts: workouts, activity: .run, now: now, calendar: Self.calendar)
+        YearTotals(workouts: workouts, now: now, calendar: Self.calendar)
     }
 
     @Test func yearTotalsStopLastYearAfterTheSameDate() {
