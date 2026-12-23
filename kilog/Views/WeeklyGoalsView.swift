@@ -100,8 +100,8 @@ struct WeeklyGoalsView: View {
                         .fixedSize()
                     }
                 }
+                .pageHeaderRow()
             }
-            .pageHeaderRow()
 
             Section {
                 GoalStreakSummary(weeklyMileage: weeklyMileage, goalManager: goalManager, activity: activity)
@@ -166,13 +166,6 @@ struct WeeklyGoalsView: View {
         }
         .onTapGesture {
             isEditingGoal = false
-        }
-        .toolbar {
-            if isEditingGoal {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { isEditingGoal = false }
-                }
-            }
         }
         .onAppear {
             now = Date()

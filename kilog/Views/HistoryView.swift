@@ -181,15 +181,6 @@ struct HistoryView: View {
             .appBackground()
             .navigationTitle("")
             .toolbarTitleDisplayMode(.inline)
-            .toolbar {
-                if !isPinnedToToday(leading: scrollX, length: visibleLength) {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Today") {
-                            withAnimation { pinToToday() }
-                        }
-                    }
-                }
-            }
         }
         // Opening the tab is what starts loading older workouts. Going to the
         // background cancels loading, so returning to the app resumes it.
@@ -296,6 +287,8 @@ struct HistoryView: View {
                         needsHeartRateAccess: card.metric == .heartRate && historyStore.heartRateAccess == .needsRequest,
                         heartRateAccessFailed: historyStore.heartRateAccessError != nil,
                         requestHeartRateAccess: { Task { await historyStore.requestHeartRateAccess() } },
+                        showToday: isPinnedToToday(leading: scrollX, length: visibleLength)
+                            ? nil : { withAnimation { pinToToday() } },
                         scrollX: $scrollX,
                         selection: $selection
                     )
@@ -353,6 +346,8 @@ private struct HistoryMetricCard: View {
     let needsHeartRateAccess: Bool
     let heartRateAccessFailed: Bool
     let requestHeartRateAccess: () -> Void
+    /// Scrolls back to today. Nil while the charts already end there.
+    let showToday: (() -> Void)?
     @Binding var scrollX: Date
     @Binding var selection: Date?
 
@@ -414,9 +409,17 @@ private struct HistoryMetricCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(metric.title(for: activity))
-                .font(.title2)
-                .bold()
+            HStack(alignment: .firstTextBaseline) {
+                Text(metric.title(for: activity))
+                    .font(.title2)
+                    .bold()
+                Spacer()
+                // Not in the top bar, which would push the page down when it appears.
+                if let showToday, !needsHeartRateAccess {
+                    Button("Today", action: showToday)
+                        .font(.subheadline)
+                }
+            }
 
             if needsHeartRateAccess {
                 VStack(spacing: 12) {

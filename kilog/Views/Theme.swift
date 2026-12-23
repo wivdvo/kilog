@@ -31,7 +31,9 @@ struct PageTitle: View {
 extension View {
     /// Shows rows of a list without the list's own card, for what is at the top of a page.
     func pageHeaderRow() -> some View {
-        listRowBackground(Color.clear)
+        // A row has a minimum height, and would center a title that is less tall.
+        frame(maxHeight: .infinity, alignment: .top)
+            .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
     }
@@ -43,6 +45,7 @@ struct PillButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .labelStyle(PillLabelStyle())
             .fontWeight(.medium)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -51,5 +54,15 @@ struct PillButtonStyle: ButtonStyle {
             .background(CardFill(), in: .capsule)
             .contentShape(.capsule)
             .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.6 : 1)
+    }
+
+    /// Looks the same inside a list, which would spread icon and title apart.
+    private struct PillLabelStyle: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack(spacing: 8) {
+                configuration.icon.foregroundStyle(.tint)
+                configuration.title
+            }
+        }
     }
 }

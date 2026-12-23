@@ -114,8 +114,15 @@ struct GoalPlanView: View {
                     .frame(minWidth: 32, minHeight: 44)
                 }
                 Spacer(minLength: 0)
-                Stepper("Goal", onIncrement: { step(by: 1) }, onDecrement: { step(by: -1) })
-                    .labelsHidden()
+                if isEditing.wrappedValue {
+                    // In the stepper's place, because the number pad has no return key. In
+                    // the top bar it would push the page down when it appears.
+                    Button("Done") { isEditing.wrappedValue = false }
+                        .buttonStyle(.bordered)
+                } else {
+                    Stepper("Goal", onIncrement: { step(by: 1) }, onDecrement: { step(by: -1) })
+                        .labelsHidden()
+                }
             }
 
             fillButton

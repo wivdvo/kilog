@@ -38,16 +38,18 @@ struct RaceView: View {
         NavigationStack {
             Form {
                 Section {
-                    PageTitle("Races")
-                    HStack(spacing: 12) {
-                        // Not a NavigationLink: in a list that takes over the whole row.
-                        Button("Pace Calculator", systemImage: "stopwatch") { showingPaceCalculator = true }
-                        Button("Add Race", systemImage: "plus") { showingAddRace = true }
-                            .disabled(raceManager.races.count >= RaceManager.maxRaces)
+                    VStack(alignment: .leading, spacing: 16) {
+                        PageTitle("Races")
+                        HStack(spacing: 12) {
+                            // Not a NavigationLink: in a list that takes over the whole row.
+                            Button("Pace Calculator", systemImage: "stopwatch") { showingPaceCalculator = true }
+                            Button("Add Race", systemImage: "plus") { showingAddRace = true }
+                                .disabled(raceManager.races.count >= RaceManager.maxRaces)
+                        }
+                        .buttonStyle(PillButtonStyle())
                     }
-                    .buttonStyle(PillButtonStyle())
+                    .pageHeaderRow()
                 }
-                .pageHeaderRow()
 
                 let workouts = workouts
                 let upcoming = raceManager.upcomingRaces

@@ -27,6 +27,7 @@ struct HomeView: View {
     @AppStorage("dismissedGoalReminder_run") private var dismissedRunReminder = ""
     @AppStorage("dismissedGoalReminder_bike") private var dismissedBikeReminder = ""
     // Persisted so the app reopens on whichever activity was last shown.
+    @State private var showingSettings = false
     @AppStorage("selectedActivity") private var selectedActivity: ActivityMode = .run
 
     // MARK: Computed Properties
@@ -180,17 +181,7 @@ struct HomeView: View {
                     HealthAccessPrompt(healthKitManager: healthKitManager)
                 }
 
-                NavigationLink {
-                    SettingsView(
-                        settingsManager: settingsManager,
-                        weeklyGoalManager: weeklyGoalManager,
-                        cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
-                        healthKitManager: healthKitManager
-                    )
-                } label: {
-                    Label("Settings", systemImage: "gearshape")
-                }
-                .buttonStyle(PillButtonStyle())
+                settingsButton
             }
             .padding()
             .cardGlows()
@@ -200,6 +191,11 @@ struct HomeView: View {
             // so the work runs in a task of its own.
             await Task { await healthKitManager.activate() }.value
         }
+    }
+
+    private var settingsButton: some View {
+        Button("Settings", systemImage: "gearshape") { showingSettings = true }
+            .buttonStyle(PillButtonStyle())
     }
 
     var body: some View {
@@ -213,13 +209,17 @@ struct HomeView: View {
                             (healthKitManager.accessState == .failed ||
                              healthKitManager.accessState == .unavailable ||
                              healthKitManager.refreshError != nil) {
-                    ContentUnavailableView {
-                        Label("Health data unavailable", systemImage: "heart.slash")
-                    } description: {
-                        Text("Your data could not be loaded. Unlock your iPhone and try again.")
-                    } actions: {
-                        Button("Try Again") { Task { await healthKitManager.activate() } }
+                    VStack {
+                        ContentUnavailableView {
+                            Label("Health data unavailable", systemImage: "heart.slash")
+                        } description: {
+                            Text("Your data could not be loaded. Unlock your iPhone and try again.")
+                        } actions: {
+                            Button("Try Again") { Task { await healthKitManager.activate() } }
+                        }
+                        settingsButton
                     }
+                    .padding()
                 } else {
                     contentScrollView
                 }
@@ -227,6 +227,16 @@ struct HomeView: View {
             .appBackground()
             .navigationTitle("")
             .toolbarTitleDisplayMode(.inline)
+            // Not on the button: Settings would close when the content around the
+            // button is replaced, such as while Health data loads.
+            .navigationDestination(isPresented: $showingSettings) {
+                SettingsView(
+                    settingsManager: settingsManager,
+                    weeklyGoalManager: weeklyGoalManager,
+                    cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
+                    healthKitManager: healthKitManager
+                )
+            }
         }
     }
 }
