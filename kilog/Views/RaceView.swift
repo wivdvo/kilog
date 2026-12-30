@@ -37,7 +37,7 @@ struct RaceView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                Section {} header: {
                     VStack(alignment: .leading, spacing: 16) {
                         PageTitle("Races")
                         HStack(spacing: 12) {
@@ -48,7 +48,7 @@ struct RaceView: View {
                         }
                         .buttonStyle(PillButtonStyle())
                     }
-                    .pageHeaderRow()
+                    .pageHeader()
                 }
 
                 let workouts = workouts
