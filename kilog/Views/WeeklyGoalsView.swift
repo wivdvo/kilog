@@ -86,7 +86,7 @@ struct WeeklyGoalsView: View {
         let laterGoals = goalManager.plannedWeeks(after: thisWeek, in: weeks)
 
         List {
-            Section {
+            Section {} header: {
                 HStack {
                     PageTitle("Goals")
                     Spacer()
@@ -100,7 +100,7 @@ struct WeeklyGoalsView: View {
                         .fixedSize()
                     }
                 }
-                .pageHeaderRow()
+                .pageHeader()
             }
 
             Section {

@@ -29,13 +29,15 @@ struct PageTitle: View {
 }
 
 extension View {
-    /// Shows rows of a list without the list's own card, for what is at the top of a page.
-    func pageHeaderRow() -> some View {
-        // A row has a minimum height, and would center a title that is less tall.
-        frame(maxHeight: .infinity, alignment: .top)
-            .listRowBackground(Color.clear)
+    /// For what is at the top of a page with a list, as the header of a section without
+    /// rows: a list cuts off a row's content at the rounded corners of the section.
+    func pageHeader() -> some View {
+        // As tall as a row at least, so that a title alone keeps its distance to the next section.
+        frame(minHeight: 52, alignment: .top)
+            // Instead of the style of a section header.
+            .font(.body)
+            .foregroundStyle(.primary)
             .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
     }
 }
 
