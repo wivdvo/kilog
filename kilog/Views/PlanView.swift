@@ -519,7 +519,7 @@ private struct PlanDayCell: View {
     @ViewBuilder
     private func badge(for status: TrainingPlan.DayStatus) -> some View {
         switch status {
-        case .gym where distance > 0: GymBadge()
+        case .gym(let done) where distance > 0: GymBadge(done: done)
         case .reached, .gym(done: true): badgeImage("checkmark.circle.fill", symbol: .white, circle: settingsManager.primaryColor)
         case .needsAnswer: badgeImage("questionmark.circle.fill", symbol: .black, circle: .white)
         case .notReached: badgeImage("xmark.circle.fill", symbol: .white, circle: Color(.systemGray))

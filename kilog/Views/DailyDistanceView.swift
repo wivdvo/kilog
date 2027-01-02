@@ -195,14 +195,19 @@ struct WeekRow: View {
 
 // MARK: - Gym Badge
 
-/// Marks a day that has a gym session next to its distance.
+/// Marks a day that has a gym session next to its distance: in the app's color
+/// when done, gray when only planned.
 struct GymBadge: View {
+    let done: Bool
+
     var body: some View {
         Image(systemName: "dumbbell.fill")
             .font(.system(size: 8))
             .foregroundStyle(.white)
             .padding(3)
-            .background(Color(.systemGray2), in: .circle)
+            .background(done ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(.systemGray)), in: .circle)
+            // Sets it apart from a shape of the same color.
+            .background { Circle().fill(.black).padding(-1.5) }
             .accessibilityLabel("Gym")
     }
 }
@@ -287,7 +292,7 @@ struct DayCell: View {
                         .shadow(color: .black.opacity(0.3), radius: 1, x: 0, y: 0.5)
                 }
                 .overlay(alignment: .topTrailing) {
-                    if isGym { GymBadge().offset(x: 3, y: -3) }
+                    if isGym { GymBadge(done: true).offset(x: 3, y: -3) }
                 }
                 .transition(.scale.combined(with: .opacity))
             } else {
