@@ -15,6 +15,9 @@ extension PlanTools {
         when every section has a distance, or a time with a pace range in seconds per km. Otherwise give an estimate as \
         totalDistance, so that the week's total is right. Give averagePace only for an even run.
 
+        For gym work set sessionType to gym and write the exercises in courseDescription. COROS has no gym sessions in \
+        its courses, only text on a ride or run. In kilog a gym session can also have empty sections.
+
         Changes reach the iPhone through iCloud, usually within a minute. Whether a session was run isn't known here.
         """
 
@@ -56,14 +59,15 @@ extension PlanTools {
         {"type": "array", "items": \(course)}
         """
 
-    private static let totals = """
+    private static let details = """
         "totalDistance": {"type": "integer", "description": "Meters for the whole workout. Only for kilog; overrides what follows from the sections."},
-        "averagePace": {"type": "integer", "description": "Seconds per km over the whole workout. Only for kilog, and only for an even run."}
+        "averagePace": {"type": "integer", "description": "Seconds per km over the whole workout. Only for kilog, and only for an even run."},
+        "sessionType": {"type": "string", "enum": ["gym"], "description": "Only for kilog: a gym session, alone or with a ride, but not on a day with a run."}
         """
 
-    private static let dayTotals = """
-        {"type": "array", "description": "Totals for days where the sections don't say the distance. Only for kilog, so that courseList can be the same for both.",
-         "items": {"type": "object", "properties": {"dayNo": {"type": "integer"}, \(totals)}, "required": ["dayNo"]}}
+    private static let dayDetails = """
+        {"type": "array", "description": "What kilog needs beyond the courses, by day. Kept apart so that courseList can be the same for both.",
+         "items": {"type": "object", "properties": {"dayNo": {"type": "integer"}, \(details)}, "required": ["dayNo"]}}
         """
 
     // MARK: Tools
@@ -83,12 +87,12 @@ extension PlanTools {
         {"name": "createScheduledWorkout",
          "description": "Plan a workout on a day that has none yet, from today to a year ahead.",
          "annotations": {"readOnlyHint": false, "destructiveHint": false},
-         "inputSchema": {"type": "object", "properties": {"date": \(date), "course": \(course), \(totals)},
+         "inputSchema": {"type": "object", "properties": {"date": \(date), "course": \(course), \(details)},
            "required": ["date", "course"], "$defs": {"Section": \(section)}}},
         {"name": "updateScheduledWorkout",
          "description": "Replace the session of a day completely. Start from the course JSON of queryScheduledWorkoutDetails, and send totalDistance and averagePace again if they were estimates.",
          "annotations": {"readOnlyHint": false, "destructiveHint": true},
-         "inputSchema": {"type": "object", "properties": {"date": \(date), "idInPlan": \(id), "course": \(course), \(totals)},
+         "inputSchema": {"type": "object", "properties": {"date": \(date), "idInPlan": \(id), "course": \(course), \(details)},
            "required": ["date", "idInPlan", "course"], "$defs": {"Section": \(section)}}},
         {"name": "moveScheduledWorkout",
          "description": "Move a session to a free day, also a missed one from the past. Only in kilog: the COROS MCP can't move workouts.",
@@ -106,7 +110,7 @@ extension PlanTools {
          "inputSchema": {"type": "object", "properties": {
            "planInfo": {"type": "object", "properties": {
              "planStartDate": {"type": "integer", "description": "yyyyMMdd, the day of dayNo 0."}}, "required": ["planStartDate"]},
-           "courseList": \(courses), "dayTotals": \(dayTotals),
+           "courseList": \(courses), "dayDetails": \(dayDetails),
            "phaseInfo": {"type": "object", "description": "Accepted, not saved."},
            "replaceExisting": {"type": "boolean", "description": "Only after the user agreed to replace sessions."}},
            "required": ["planInfo", "courseList"], "$defs": {"Section": \(section)}}},
@@ -116,7 +120,7 @@ extension PlanTools {
          "inputSchema": {"type": "object", "properties": {
            "planInfo": {"type": "object", "properties": {
              "planId": {"type": "string", "description": "yyyyMMdd, the day of dayNo 0. Not the Plan ID of COROS."}}, "required": ["planId"]},
-           "courseList": \(courses), "dayTotals": \(dayTotals),
+           "courseList": \(courses), "dayDetails": \(dayDetails),
            "phaseInfo": {"type": "object", "description": "Accepted, not saved."}},
            "required": ["planInfo", "courseList"], "$defs": {"Section": \(section)}}}
         ]

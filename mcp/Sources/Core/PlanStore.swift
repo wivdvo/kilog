@@ -17,14 +17,19 @@ struct Session: Equatable {
     var km: Double?
     var pace: Int?
     var note = ""
+    /// `gym`, or nil for anything else. A type this version doesn't know is kept.
+    var type: String?
     /// What the session was made from. Gone once it is edited in the app, which
     /// saves only the distance, pace and note.
     var courses: [CourseEntry] = []
 
+    static let gym = "gym"
+    var isGym: Bool { type == Self.gym }
+
     var isEmpty: Bool { km == nil && pace == nil && note.isEmpty }
 
     /// All workouts of a day, since kilog has one session per day.
-    init(courses: [CourseEntry], totals: Course.Totals? = nil) {
+    init(courses: [CourseEntry], totals: Course.Totals? = nil, type: String? = nil) {
         let training = courses.filter { !$0.course.isRest }
         let runs = training.filter { $0.course.isRun }.map(\.course.totals)
         var known = Course.Totals()
@@ -44,12 +49,15 @@ struct Session: Equatable {
             return name == text ? name : name + "\n" + text
         }.joined(separator: "\n\n")
         self.courses = training
+        self.type = type
     }
 
     /// The keys are the ones of `PlannedSession` in the app, which ignores "courses".
     init(stored: [String: Any]) {
-        km = (stored["km"] as? NSNumber)?.doubleValue
-        pace = (stored["pace"] as? NSNumber)?.intValue
+        type = stored["type"] as? String
+        // As in the app: a gym day has neither, whatever is stored.
+        km = type == Self.gym ? nil : (stored["km"] as? NSNumber)?.doubleValue
+        pace = type == Self.gym ? nil : (stored["pace"] as? NSNumber)?.intValue
         note = stored["note"] as? String ?? ""
         courses = (stored["courses"] as? String).flatMap(CourseEntry.entries) ?? []
     }
@@ -59,6 +67,7 @@ struct Session: Equatable {
         stored["km"] = km
         stored["pace"] = pace
         if !note.isEmpty { stored["note"] = note }
+        stored["type"] = type
         if !courses.isEmpty { stored["courses"] = CourseEntry.text(courses) }
         return stored
     }

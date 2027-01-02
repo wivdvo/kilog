@@ -59,15 +59,18 @@ struct PlanTools {
                          + "distance, pace and note.")
             lines.append("Course JSON: " + course.json)
         } else {
-            lines.append("Only a note, so there is no course.")
+            lines.append("Only a \(session.isGym ? "gym session" : "note") without sections, so there is no course.")
         }
         return lines.joined(separator: "\n")
     }
 
     private func summary(_ session: Session, on day: Day) -> String {
         var lines = ["\(day.weekdayName) \(day.id)", "idInPlan: \(day.id)"]
-        lines.append("Distance: " + (session.km.map(Format.km) ?? "not set"))
-        lines.append("Pace: " + (session.pace.map(Format.pace) ?? "not set"))
+        if let type = session.type { lines.append("sessionType: " + type) }
+        if !session.isGym {
+            lines.append("Distance: " + (session.km.map(Format.km) ?? "not set"))
+            lines.append("Pace: " + (session.pace.map(Format.pace) ?? "not set"))
+        }
         if !session.note.isEmpty { lines.append("Note: " + session.note) }
         return lines.joined(separator: "\n")
     }
@@ -100,17 +103,31 @@ struct PlanTools {
             throw ToolError("\(day.id) has \(old.courses.count) workouts, and this would replace them all. Nothing was "
                             + "changed. Use updateTrainingPlan with every workout of the day.")
         }
-        let session = try session(arguments)
+        var session = try session(arguments)
+        // Easy to forget when only the text changes.
+        if session.type == nil, old.isGym, session.courses.allSatisfy({ !$0.course.isRun }) { session.type = old.type }
         try store.save([day: session])
         return try result("Replaced.", [day: session])
     }
 
     private func session(_ arguments: Arguments) throws -> Session {
-        let entry = try CourseEntry(arguments.values["course"])
+        let type = try sessionType(arguments.values)
+        let entry = try CourseEntry(arguments.values["course"], needsSections: type == nil)
         guard !entry.course.isRest else {
             throw ToolError("A day without a session is a rest day in kilog. Use removeScheduledWorkout to clear one.")
         }
-        return Session(courses: [entry], totals: try totals(arguments.values))
+        return try session([entry], totals: try totals(arguments.values), type: type)
+    }
+
+    private func session(_ courses: [CourseEntry], totals: Course.Totals?, type: String?) throws -> Session {
+        if type != nil, let run = courses.first(where: { $0.course.isRun }) {
+            throw ToolError("\"\(run.course.courseName)\" is a run, and a gym session has no distance, so the run wouldn't "
+                            + "count. Leave sessionType out for a day with a run and describe the gym work in the text.")
+        }
+        guard type == nil || totals?.meters == nil && totals?.pace == nil else {
+            throw ToolError("A gym session has no totalDistance or averagePace.")
+        }
+        return Session(courses: courses, totals: totals, type: type)
     }
 
     private func move(_ arguments: Arguments) throws -> String {
@@ -173,28 +190,40 @@ struct PlanTools {
         guard let list = arguments.values["courseList"] as? [Any], !list.isEmpty else {
             throw ToolError("courseList must not be empty.")
         }
+        var types: [Int: String] = [:], totals: [Int: Course.Totals] = [:]
+        for value in arguments.values["dayDetails"] as? [[String: Any]] ?? [] {
+            guard let dayNo = (value["dayNo"] as? NSNumber)?.intValue else {
+                throw ToolError("Each entry of dayDetails needs a dayNo.")
+            }
+            totals[dayNo] = try self.totals(value)
+            types[dayNo] = try sessionType(value)
+        }
+
         var courses: [Int: [CourseEntry]] = [:]
         for value in list {
-            let entry = try CourseEntry(value)
+            let dayNo = ((value as? [String: Any])?["dayNo"] as? NSNumber)?.intValue
+            let entry = try CourseEntry(value, needsSections: dayNo.flatMap { types[$0] } == nil)
             guard let dayNo = entry.course.dayNo, (0..<16 * 7).contains(dayNo) else {
                 throw ToolError("\"\(entry.course.courseName)\": dayNo must be from 0 to 111. dayNo 0 is \(start.id).")
             }
             courses[dayNo, default: []].append(entry)
         }
 
-        var totals: [Int: Course.Totals] = [:]
-        for value in arguments.values["dayTotals"] as? [[String: Any]] ?? [] {
-            guard let dayNo = (value["dayNo"] as? NSNumber)?.intValue, courses[dayNo] != nil else {
-                throw ToolError("Each entry of dayTotals needs a dayNo that is also in courseList.")
-            }
-            totals[dayNo] = try self.totals(value)
+        guard totals.keys.allSatisfy({ courses[$0] != nil }) else {
+            throw ToolError("Each dayNo of dayDetails must also be in courseList.")
         }
-        return Dictionary(uniqueKeysWithValues: courses.map {
-            (start.adding($0.key), Session(courses: $0.value, totals: totals[$0.key]))
+        return Dictionary(uniqueKeysWithValues: try courses.map {
+            (start.adding($0.key), try session($0.value, totals: totals[$0.key], type: types[$0.key]))
         })
     }
 
     // MARK: Helpers
+
+    private func sessionType(_ values: [String: Any]) throws -> String? {
+        guard let value = values["sessionType"], !(value is NSNull) else { return nil }
+        guard value as? String == Session.gym else { throw ToolError("sessionType can only be \"gym\", or left out.") }
+        return Session.gym
+    }
 
     private func totals(_ values: [String: Any]) throws -> Course.Totals {
         func number(_ name: String, _ range: ClosedRange<Int>, _ unit: String) throws -> Int? {

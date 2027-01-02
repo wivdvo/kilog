@@ -38,7 +38,8 @@ struct Course: Codable, Equatable {
     var isRun: Bool { sportType == Self.running || sportType == Self.trailRunning }
 
     /// Checks what would make the session wrong in kilog. COROS checks more.
-    func validate() throws {
+    /// Only gym work, which COROS has no sections for, can do without them.
+    func validate(needsSections: Bool = true) throws {
         func fail(_ text: String) -> ToolError { ToolError("\"\(courseName)\": \(text)") }
 
         guard !courseName.trimmed.isEmpty else { throw ToolError("courseName must not be empty.") }
@@ -50,7 +51,7 @@ struct Course: Codable, Equatable {
             guard sections.isEmpty else { throw fail("A rest course must have no sections.") }
             return
         }
-        guard !sections.isEmpty else { throw fail("sections must not be empty.") }
+        guard !needsSections || !sections.isEmpty else { throw fail("sections must not be empty.") }
 
         func check(_ section: Section) throws {
             guard let type = section.targetType, (1...4).contains(type) else {
@@ -132,7 +133,7 @@ struct CourseEntry: Equatable {
     let course: Course
     let json: String
 
-    init(_ value: Any?) throws {
+    init(_ value: Any?, needsSections: Bool = true) throws {
         guard var object = value as? [String: Any] else { throw ToolError("course must be an object.") }
         do {
             course = try JSONDecoder().decode(Course.self, from: JSONSerialization.data(withJSONObject: object))
@@ -140,7 +141,7 @@ struct CourseEntry: Equatable {
             throw ToolError("The course can't be read. It needs courseName, courseDescription, sportType and sections, "
                             + "with whole numbers in meters and seconds.")
         }
-        try course.validate()
+        try course.validate(needsSections: needsSections)
         // The day belongs to the plan, not to the workout.
         object["dayNo"] = nil
         json = try JSONText.string(object)
@@ -155,7 +156,7 @@ struct CourseEntry: Equatable {
 
     static func entries(_ text: String) -> [CourseEntry]? {
         guard let list = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any] else { return nil }
-        return try? list.map { try CourseEntry($0) }
+        return try? list.map { try CourseEntry($0, needsSections: false) }
     }
 }
 

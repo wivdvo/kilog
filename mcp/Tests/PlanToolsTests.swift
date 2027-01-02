@@ -226,7 +226,7 @@ struct PlanToolsTests {
     @Test func aPlanBecomesItsDays() throws {
         let info = #"{"planName": "10K", "planOverview": "Build.", "planStartDate": 20270118, "totalWeeks": 4}"#
         let text = try call("createTrainingPlan", plan([(0, easy), (1, rest), (2, intervals), (3, easy), (3, easy), (4, ride), (4, easy)], info: info,
-                                                       more: #", "phaseInfo": {"periodization": []}, "dayTotals": [{"dayNo": 2, "totalDistance": 10000}]"#))
+                                                       more: #", "phaseInfo": {"periodization": []}, "dayDetails": [{"dayNo": 2, "totalDistance": 10000}]"#))
         #expect(text.contains("days: 4."))
         #expect(text.contains("planId for updateTrainingPlan: 20270118"))
         #expect(store.days.keys.sorted() == ["2027-01-18", "2027-01-20", "2027-01-21", "2027-01-22"])
@@ -256,6 +256,55 @@ struct PlanToolsTests {
         #expect(text.contains("Skipped, in the past: 20270112"))
         #expect(["2027-01-12", "2027-01-16", "2027-01-17"].map { store.days[$0]?["km"] as? Double } == [5, 10, 8])
         #expect(store.days["2027-01-15"]?.isEmpty == true)
+    }
+
+    // MARK: Gym
+
+    private let gym = #"{"courseName": "Gym A", "courseDescription": "Row 3 x 10", "sportType": 2, "sections": []}"#
+
+    @Test func aGymSessionIsSavedWithItsTypeAndKeepsItOnAMove() throws {
+        #expect(message("createScheduledWorkout", #"{"date": "20270116", "course": \#(gym)}"#)?.contains("sections") == true)
+        let text = try call("createScheduledWorkout", #"{"date": "20270116", "course": \#(gym), "sessionType": "gym"}"#)
+        #expect(text.contains("sessionType: gym"))
+        #expect(!text.contains("Distance"))
+        try call("moveScheduledWorkout", #"{"date": "20270116", "idInPlan": "20270116", "newDate": "20270117"}"#)
+        let saved = try #require(store.days["2027-01-17"])
+        #expect(Set(saved.keys) == ["type", "note", "courses"])
+        #expect(saved["type"] as? String == "gym")
+        #expect(saved["note"] as? String == "Gym A\nRow 3 x 10")
+        let details = try call("queryScheduledWorkoutDetails", #"{"date": "20270117", "idInPlan": "20270117"}"#)
+        #expect(details.contains("Course JSON: " + json(object(gym))))
+    }
+
+    @Test func anUpdateKeepsTheGymTypeUnlessItBecomesARun() throws {
+        store.contents[PlanStore.sessionsKey] = ["2027-01-16": ["type": "gym", "note": "Gym", "km": 3.0]]
+        #expect(try !call("queryTrainingSchedule", #"{"startDate": "20270116"}"#).contains("Distance"))
+        #expect(try call("queryScheduledWorkoutDetails", #"{"date": "20270116", "idInPlan": "20270116"}"#).contains("gym session"))
+        try call("updateScheduledWorkout", #"{"date": "20270116", "idInPlan": "20270116", "course": \#(ride)}"#)
+        #expect(store.days["2027-01-16"]?["type"] as? String == "gym")
+        try call("updateScheduledWorkout", #"{"date": "20270116", "idInPlan": "20270116", "course": \#(easy)}"#)
+        #expect(store.days["2027-01-16"]?["type"] == nil)
+        #expect(store.days["2027-01-16"]?["km"] as? Double == 10)
+    }
+
+    @Test func aDayWithARunIsNeverAGymSession() throws {
+        #expect(message("createScheduledWorkout", #"{"date": "20270116", "course": \#(easy), "sessionType": "gym"}"#)?.contains("is a run") == true)
+        #expect(message("createScheduledWorkout", #"{"date": "20270116", "course": \#(ride), "sessionType": "yoga"}"#) != nil)
+        #expect(message("createScheduledWorkout", #"{"date": "20270116", "course": \#(ride), "sessionType": "gym", "totalDistance": 5000}"#) != nil)
+        let info = #"{"planStartDate": 20270118}"#
+        let details = #", "dayDetails": [{"dayNo": 0, "sessionType": "gym"}]"#
+        #expect(message("createTrainingPlan", plan([(0, gym), (0, easy)], info: info, more: details))?.contains("is a run") == true)
+        #expect(store.days.isEmpty)
+        try call("createTrainingPlan", plan([(0, gym), (1, easy)], info: info, more: details))
+        #expect(store.days["2027-01-18"]?["type"] as? String == "gym")
+        #expect(store.days["2027-01-19"]?["type"] == nil)
+    }
+
+    @Test func anUnknownTypeIsKept() throws {
+        store.contents[PlanStore.sessionsKey] = ["2027-01-16": ["type": "swim", "note": "Pool", "km": 2.0]]
+        try call("moveScheduledWorkout", #"{"date": "20270116", "idInPlan": "20270116", "newDate": "20270117"}"#)
+        #expect(store.days["2027-01-17"]?["type"] as? String == "swim")
+        #expect(store.days["2027-01-17"]?["km"] as? Double == 2)
     }
 
     // MARK: Protocol

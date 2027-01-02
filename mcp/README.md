@@ -11,8 +11,8 @@ course format of the COROS MCP. An agent connected to both can send the same cou
 | --- | --- |
 | `queryTrainingSchedule` | yes, with kilog's races |
 | `queryScheduledWorkoutDetails` | yes |
-| `createScheduledWorkout`, `updateScheduledWorkout` | yes, plus optional `totalDistance` and `averagePace` |
-| `createTrainingPlan`, `updateTrainingPlan` | same `courseList`, plus optional `dayTotals`; the plan's name, length and phases aren't kept |
+| `createScheduledWorkout`, `updateScheduledWorkout` | yes, plus optional `totalDistance`, `averagePace` and `sessionType` |
+| `createTrainingPlan`, `updateTrainingPlan` | same `courseList`, plus optional `dayDetails` with the same three by day; the plan's name, length and phases aren't kept |
 | `moveScheduledWorkout`, `removeScheduledWorkout` | only in kilog |
 
 ## Install
@@ -35,6 +35,8 @@ The signing profile expires after a year at most. If the server stops starting, 
 ## What to know
 
 - kilog has one session per day: a distance, a pace and a note. Several workouts on a day are combined.
+- `sessionType` is `gym` or left out. A gym session has no distance, so a day with a run can't be one. Its
+  exercises are text, and its sections may be empty.
 - The sections of a course are kept next to the session until it is edited or moved in the app, which
   saves only what it shows. After that, the course is made from the distance, pace and note.
 - iCloud keeps the last write of the whole plan. An edit on the iPhone that hasn't reached the Mac yet can
