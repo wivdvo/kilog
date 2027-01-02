@@ -195,7 +195,8 @@ struct StartupTests {
         #expect(await request.value == false)
         #expect(queries == 0)
         await manager.activate()
-        #expect(queries == 1)
+        // The runs and the strength workouts.
+        #expect(queries == 2)
         #expect(manager.hasLoadedOnce)
     }
 
@@ -289,7 +290,8 @@ struct StartupTests {
             })
         manager.includeCycling = false
         await manager.activate()
-        #expect(calls == 2)
+        // The failed one, then the runs and the strength workouts.
+        #expect(calls == 3)
         #expect(manager.hasLoadedOnce)
         #expect(manager.refreshError == nil)
     }

@@ -22,6 +22,7 @@ struct HomeView: View {
     var cyclingWeeklyGoalManager: WeeklyGoalManager
     var settingsManager: SettingsManager
     var raceManager: RaceManager
+    var trainingPlanManager: TrainingPlanManager
     @Binding var selectedTab: AppTab
     // The reminder last dismissed for each activity (see `goalReminderKey`).
     @AppStorage("dismissedGoalReminder_run") private var dismissedRunReminder = ""
@@ -173,7 +174,9 @@ struct HomeView: View {
                         dayTypeManager: dayTypeManager,
                         settingsManager: settingsManager,
                         activity: activity,
-                        autoTypes: autoTypes
+                        autoTypes: autoTypes,
+                        gymDays: activity == .run
+                            ? trainingPlanManager.markedGymDays.union(healthKitManager.strengthDays) : []
                     )
                     .padding()
                     .glowCard()

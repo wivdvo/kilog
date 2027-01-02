@@ -8,7 +8,7 @@ import SwiftUI
 // MARK: - Plan View
 
 /// A month of planned sessions next to what was run, and how the week adds up.
-/// Only for running.
+/// Runs, and gym sessions that don't count toward the week.
 struct PlanView: View {
     var planManager: TrainingPlanManager
     var healthKitManager: HealthKitManager
@@ -163,7 +163,7 @@ struct PlanView: View {
 
     private func moveBanner(for session: PlannedSession?) -> some View {
         HStack {
-            Text("Tap a free day for \(session?.targetText ?? "this note")")
+            Text("Tap a free day for \(session?.targetText ?? (session?.isGym == true ? session?.noteParts.title : nil) ?? "this note")")
             Spacer()
             Button("Cancel") { movingFrom = nil }
                 .fontWeight(.semibold)
@@ -392,7 +392,8 @@ private struct PlanMonthGrid: View {
 // MARK: - Day Cell
 
 /// The shapes of the Overview's Daily Distance: filled for a run, a circle for a
-/// race, gray for a day without the run. A dashed outline is still to come.
+/// race, gray for a day without the run, a dumbbell for the gym. A dashed outline
+/// is still to come.
 private struct PlanDayCell: View {
     private enum Badge { case reached, notReached, question }
 
@@ -480,6 +481,14 @@ private struct PlanDayCell: View {
                 .overlay { plannedLabel.strikethrough().opacity(0.7) }
         case .note:
             Image(systemName: "text.alignleft").font(.system(size: 14)).foregroundStyle(.secondary)
+        case .gym(let done):
+            // No color of its own: green is for runs.
+            outline(RoundedRectangle(cornerRadius: 8), color: .secondary, isDashed: !done)
+                .opacity(done || day >= plan.today ? 1 : 0)
+                .overlay {
+                    Image(systemName: "dumbbell.fill").font(.system(size: 13))
+                        .foregroundStyle(done || day >= plan.today ? .primary : .secondary)
+                }
         case .free where day >= plan.today:
             Image(systemName: "plus").font(.system(size: 13)).foregroundStyle(.tertiary)
         case .free, .unknown, .unplannedRun:
@@ -510,7 +519,8 @@ private struct PlanDayCell: View {
     @ViewBuilder
     private func badge(for status: TrainingPlan.DayStatus) -> some View {
         switch status {
-        case .reached: badgeImage("checkmark.circle.fill", symbol: .white, circle: settingsManager.primaryColor)
+        case .gym where distance > 0: GymBadge()
+        case .reached, .gym(done: true): badgeImage("checkmark.circle.fill", symbol: .white, circle: settingsManager.primaryColor)
         case .needsAnswer: badgeImage("questionmark.circle.fill", symbol: .black, circle: .white)
         case .notReached: badgeImage("xmark.circle.fill", symbol: .white, circle: Color(.systemGray))
         // Walked or hiked instead: the distance counts, the session doesn't.
@@ -536,6 +546,7 @@ private struct PlanDayCell: View {
         switch status {
         case .free, .unknown: return "nothing planned"
         case .note: return "note"
+        case .gym(let done): return (done ? "gym done, " : "gym, ") + (plan.sessions[day]?.noteParts.title ?? "")
         case .planned: return "planned \(target)"
         case .missed: return "missed \(target)"
         case .reached: return "goal reached, planned \(target)"
@@ -582,6 +593,8 @@ private struct PlanDayCard: View {
             case .note:
                 note
                 if isAhead { editButtons }
+            case .gym(let done):
+                gym(done: done)
             case .planned:
                 title(session?.targetText ?? "")
                 note
@@ -643,6 +656,26 @@ private struct PlanDayCard: View {
         if let note = session?.note, !note.isEmpty {
             Text(note).font(.subheadline)
         }
+    }
+
+    @ViewBuilder
+    private func gym(done: Bool) -> some View {
+        let parts = session?.noteParts
+        Label(done ? "Gym, done" : "Gym", systemImage: "dumbbell.fill")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        title(parts?.title ?? "")
+        if let details = parts?.details, !details.isEmpty {
+            Text(details).font(.subheadline)
+        }
+        if let distance = plan.distances[day], distance > 0 {
+            detail("Also \(PlannedSession.text(km: distance)) km")
+        }
+        // A workout from Health can't be unmarked here.
+        if day <= plan.today, !done || planManager.markedGymDays.contains(day) {
+            button(done ? "Mark as Not Done" : "Mark as Done") { planManager.markGym(!done, on: day) }
+        }
+        if isAhead { editButtons }
     }
 
     private func comparison(_ run: SessionMatch, on otherDay: Date?) -> some View {

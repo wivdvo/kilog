@@ -71,6 +71,10 @@ enum DemoHealthData {
                 let secondsPerKm = Double.random(in: 115...150, using: &random)
                 result.append(workout(.cycling, day: day, hour: 9, km: km, secondsPerKm: secondsPerKm))
             }
+            // Two gym sessions a week, which have no distance.
+            if yearsAgo < 0.3, [2, 6].contains(calendar.component(.weekday, from: day)) {
+                result.append(workout(.traditionalStrengthTraining, day: day, hour: 12, km: 0, secondsPerKm: 0))
+            }
             day = calendar.date(byAdding: .day, value: 1, to: day)!
         }
         return result

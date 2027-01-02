@@ -15,6 +15,8 @@ struct DailyDistanceView: View {
     // Auto-detected type per day (e.g. mostly-hiking → .hike, mostly-walking →
     // .walk). A user's explicit choice always overrides these.
     let autoTypes: [Date: DayType]
+    // Days with a gym session, which adds no distance.
+    var gymDays: Set<Date> = []
 
     private let daysOfWeek = ["M", "T", "W", "T", "F", "S", "S"]
     private let numberOfWeeks = 16
@@ -88,6 +90,7 @@ struct DailyDistanceView: View {
                             dayTypeManager: dayTypeManager,
                             activity: activity,
                             autoTypes: autoTypes,
+                            gymDays: gymDays,
                             distanceScaling: scaling,
                             primaryColor: normalColor,
                             workoutColor: workoutCol,
@@ -114,6 +117,7 @@ struct WeekRow: View {
     var dayTypeManager: DayTypeManager
     var activity: ActivityMode = .run
     let autoTypes: [Date: DayType]
+    let gymDays: Set<Date>
     let distanceScaling: (globalMin: Double, maxByType: [DayType: Double])
     let primaryColor: Color
     let workoutColor: Color
@@ -167,6 +171,7 @@ struct WeekRow: View {
                             distance: dayData.distanceInKm,
                             date: dayData.date,
                             dayType: type,
+                            isGym: gymDays.contains(dayData.date),
                             distanceRange: type == .race ? nil : distanceScaling.maxByType[type].map { (min: distanceScaling.globalMin, max: $0) },
                             activity: activity,
                             dayColor: color(for: type),
@@ -188,12 +193,27 @@ struct WeekRow: View {
     }
 }
 
+// MARK: - Gym Badge
+
+/// Marks a day that has a gym session next to its distance.
+struct GymBadge: View {
+    var body: some View {
+        Image(systemName: "dumbbell.fill")
+            .font(.system(size: 8))
+            .foregroundStyle(.white)
+            .padding(3)
+            .background(Color(.systemGray2), in: .circle)
+            .accessibilityLabel("Gym")
+    }
+}
+
 // MARK: - Day Cell
 
 struct DayCell: View {
     let distance: Double
     let date: Date
     let dayType: DayType
+    let isGym: Bool
     let distanceRange: (min: Double, max: Double)?
     var activity: ActivityMode = .run
     let dayColor: Color
@@ -266,12 +286,21 @@ struct DayCell: View {
                         .foregroundStyle(.white)
                         .shadow(color: .black.opacity(0.3), radius: 1, x: 0, y: 0.5)
                 }
+                .overlay(alignment: .topTrailing) {
+                    if isGym { GymBadge().offset(x: 3, y: -3) }
+                }
                 .transition(.scale.combined(with: .opacity))
             } else {
-                // Past day with no activity: gray square
+                // Past day with no distance: gray square, with a dumbbell for the gym
                 RoundedRectangle(cornerRadius: 8)
                     .fill(Color(.systemGray4))
                     .frame(width: shapeSize, height: shapeSize)
+                    .overlay {
+                        if isGym {
+                            Image(systemName: "dumbbell.fill").font(.system(size: 14))
+                                .accessibilityLabel("Gym")
+                        }
+                    }
             }
         }
         .frame(height: 44)
