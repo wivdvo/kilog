@@ -28,6 +28,8 @@ final class HealthKitManager {
     // Cycling equivalent: days that were mostly indoor cycling, auto-classified
     // with the same orange circle used for hikes on the running page.
     var autoIndoorCycleDates: Set<Date> = []
+    // Days with strength training, to check off gym sessions in the plan.
+    var strengthDays: Set<Date> = []
     // The workouts behind the totals above, kept as summaries so the History
     // tab can reuse them instead of fetching the same weeks again.
     var recentWorkouts: [ActivityMode: [WorkoutSummary]] = [:]
@@ -290,7 +292,20 @@ final class HealthKitManager {
         )
 
         let (fetchedRunningWorkouts, fetchedCyclingWorkouts) = try await (runningWorkouts, cyclingWorkouts)
+        // Kept apart from the runs, so it can't change a distance, and the distances
+        // don't depend on it: if it fails, the days found before stay.
+        let strengthWorkouts = try? await fetchWorkouts(
+            activityPredicate: Self.strengthActivityPredicate,
+            from: windowStart,
+            to: now,
+            enabled: true
+        )
         if Task.isCancelled { return }
+
+        if let strengthWorkouts {
+            strengthDays = Set(strengthWorkouts.filter { Self.strengthActivities.contains($0.workoutActivityType) }
+                .map { calendar.startOfDay(for: $0.startDate) })
+        }
 
         // Range queries also match workouts that started before the window;
         // those belong to History, so only keep ones starting inside it.
@@ -438,6 +453,14 @@ final class HealthKitManager {
         }
 
         return (weeks, days)
+    }
+
+    private static let strengthActivities: [HKWorkoutActivityType] = [
+        .traditionalStrengthTraining, .functionalStrengthTraining, .coreTraining
+    ]
+
+    private static var strengthActivityPredicate: NSPredicate {
+        NSCompoundPredicate(orPredicateWithSubpredicates: strengthActivities.map { HKQuery.predicateForWorkouts(with: $0) })
     }
 
     /// Predicate matching running workouts, plus hiking and/or walking when enabled.

@@ -135,6 +135,30 @@ struct TrainingPlanTests {
         #expect(plan.status(of: day(-1)) == .missed)
     }
 
+    @Test func gymDaysAreDoneOrNotButNeverMissedOrCounted() {
+        let gym = PlannedSession.gym("Gym A\nLeg press 2 x 6\nRow 3 x 10")
+        #expect(gym.noteParts.title == "Gym A")
+        #expect(gym.noteParts.details == "Leg press 2 x 6\nRow 3 x 10")
+        #expect(PlannedSession.gym("").note == "Gym")
+        #expect(gym.match(in: [run(10)]) == nil)
+
+        var plan = plan([-3: gym, -2: gym, 1: gym], runs: [-2: [run(5)]])
+        plan.gymDays = [day(-2)]
+        #expect(plan.status(of: day(-3)) == .gym(done: false))
+        #expect(plan.status(of: day(-2)) == .gym(done: true))
+        #expect(plan.status(of: day(1)) == .gym(done: false))
+        #expect(!plan.canMoveSession(to: day(1)))
+        #expect(plan.openQuestions.isEmpty)
+        let totals = plan.totals(ofWeek: TrainingPlan.week(of: today), goal: nil)
+        #expect(totals.distance == 5)
+        #expect(totals.planned == 0)
+    }
+
+    @Test func aRunOnAGymDayCanStillBeTheSessionOfTheDayBefore() {
+        let plan = plan([-2: PlannedSession(distanceKm: 8), -1: .gym("Gym")], runs: [-1: [run(8)]])
+        #expect(plan.openQuestions == [day(-2)])
+    }
+
     @Test func racesComeBeforeSessions() {
         var plan = plan([2: PlannedSession(distanceKm: 5)])
         let race = Race(name: "Half", date: day(2), distanceKm: 21.0975)
@@ -224,7 +248,7 @@ final class TrainingPlanManagerTests {
     private let tuesday = TrainingPlan.day(for: "2027-01-12")!
 
     deinit {
-        for key in ["plannedSessions_v1_", "sessionAnswers_v1_"].map({ $0 + namespace }) {
+        for key in ["plannedSessions_v1_", "sessionAnswers_v1_", "gymDays_v1_"].map({ $0 + namespace }) {
             UserDefaults.standard.removeObject(forKey: key)
             NSUbiquitousKeyValueStore.default.removeObject(forKey: key)
         }
@@ -241,6 +265,58 @@ final class TrainingPlanManagerTests {
                                     tuesday: PlannedSession(note: "Gym")])
         second.setSession(PlannedSession(), on: tuesday)
         #expect(manager().sessions.keys.sorted() == [monday])
+    }
+
+    /// Older versions of the app and the kilog MCP server read the note.
+    @Test func gymSessionsAreSavedAsANoteWithAType() throws {
+        let key = "plannedSessions_v1_" + namespace
+        let first = manager()
+        first.setSession(.gym("Gym A\nRow 3 x 10"), on: monday)
+        first.setSession(.gym(""), on: tuesday)
+        let stored = try #require(UserDefaults.standard.dictionary(forKey: key) as? [String: [String: String]])
+        #expect(stored == ["2027-01-11": ["type": "gym", "note": "Gym A\nRow 3 x 10"],
+                           "2027-01-12": ["type": "gym", "note": "Gym"]])
+        #expect(manager().sessions == first.sessions)
+
+        // Days from before there were types, or with one from a newer version, stay as they are.
+        UserDefaults.standard.set(["2027-01-11": ["note": "Gym A"], "2027-01-12": ["type": "bike", "note": "Easy"]], forKey: key)
+        #expect(manager().sessions == [monday: PlannedSession(note: "Gym A"), tuesday: PlannedSession(note: "Easy")])
+    }
+
+    @Test func markedGymDaysAreSavedOnlyOnThisDevice() {
+        let first = manager()
+        first.markGym(true, on: monday)
+        first.markGym(true, on: tuesday)
+        first.markGym(false, on: monday)
+        #expect(manager().markedGymDays == [tuesday])
+        #expect(NSUbiquitousKeyValueStore.default.object(forKey: "gymDays_v1_" + namespace) == nil)
+    }
+
+    @Test(arguments: [false, true])
+    func strengthWorkoutsCheckOffTheGymWithoutAddingDistance(fails: Bool) async {
+        let start = Calendar.current.startOfDay(for: Date())
+        func workout(_ type: HKWorkoutActivityType, km: Double) -> HKWorkout {
+            HKWorkout(activityType: type, start: start, end: start.addingTimeInterval(60), duration: 60,
+                      totalEnergyBurned: nil, totalDistance: HKQuantity(unit: .meter(), doubleValue: km * 1000), metadata: nil)
+        }
+        let runs = [workout(.running, km: 8)], strength = [workout(.traditionalStrengthTraining, km: 1)]
+        var queries = 0
+        let health = HealthKitManager(healthAvailable: { true }, authorizationStatus: { .unnecessary },
+                                      queryWorkouts: { _, _, _ in
+            queries += 1
+            if queries == 1 { return runs }
+            if fails { throw CocoaError(.featureUnsupported) }
+            return strength
+        })
+        health.includeCycling = false
+        await health.activate()
+        let manager = manager()
+        manager.setSession(.gym("Gym A"), on: start)
+        let plan = manager.plan(healthKitManager: health, raceManager: RaceManager())
+        #expect(health.hasLoadedOnce)
+        #expect(plan.distances[start] == 8)
+        #expect(health.weeklyMileage.last?.distanceInKm == 8)
+        #expect(plan.gymDays == (fails ? [] : [start]))
     }
 
     /// Syncing combines the days of all devices, so a removed day has to stay in the data.

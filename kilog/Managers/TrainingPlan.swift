@@ -15,8 +15,32 @@ struct PlannedSession: Equatable {
     // Seconds per km.
     var pace: Int?
     var note = ""
+    /// Strength training: a name on the note's first line, the exercises below it.
+    /// Made with `gym(_:)`, so it has no distance or pace.
+    private(set) var isGym = false
+
+    init(distanceKm: Double? = nil, pace: Int? = nil, note: String = "") {
+        self.distanceKm = distanceKm
+        self.pace = pace
+        self.note = note
+    }
+
+    /// The note is never empty, because the kilog MCP server and older versions of
+    /// the app know only the note and would take the day for a free one.
+    static func gym(_ note: String) -> PlannedSession {
+        var session = PlannedSession(note: note.isEmpty ? "Gym" : note)
+        session.isGym = true
+        return session
+    }
 
     var isEmpty: Bool { !hasTarget && note.isEmpty }
+
+    /// The note's first line, such as "Gym A", and the rest.
+    var noteParts: (title: String, details: String) {
+        let parts = note.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
+        return (parts.first.map(String.init) ?? "",
+                parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespacesAndNewlines) : "")
+    }
 
     /// Whether a run can be compared with it. A note alone is never checked.
     var hasTarget: Bool { distanceKm != nil || pace != nil }
@@ -114,6 +138,8 @@ struct TrainingPlan {
         /// Before the loaded weeks, or while they haven't loaded.
         case unknown
         case note
+        /// Never missed: without a strength workout in Health it may still have been done.
+        case gym(done: Bool)
         case planned
         case missed
         /// `on` is the day of the run, if it isn't the session's own.
@@ -145,6 +171,8 @@ struct TrainingPlan {
     var runs: [Date: [WorkoutSummary]] = [:]
     /// Per day, with the hikes and walks that count toward the week.
     var distances: [Date: Double] = [:]
+    /// Days with a strength workout in Health, or marked as done by the user.
+    var gymDays: Set<Date> = []
     /// The first day with loaded runs. Nil until they have loaded.
     var loadedFrom: Date?
 
@@ -173,6 +201,7 @@ struct TrainingPlan {
 
     func status(of day: Date) -> DayStatus {
         if let race = races[day] { return .race(race) }
+        if sessions[day]?.isGym == true { return .gym(done: gymDays.contains(day)) }
         guard isKnown(day) || day >= today else { return .unknown }
         let distance = distances[day] ?? 0
 

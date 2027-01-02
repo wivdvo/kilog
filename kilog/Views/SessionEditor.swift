@@ -8,7 +8,7 @@ import SwiftUI
 // MARK: - Session Editor
 
 /// Plans a day, or changes what is planned. Everything is optional; saving an
-/// empty session removes it.
+/// empty run removes it.
 struct SessionEditor: View {
     var planManager: TrainingPlanManager
     let day: Date
@@ -16,6 +16,7 @@ struct SessionEditor: View {
     let weekTotals: (PlannedSession) -> TrainingPlan.WeekTotals
     let onMove: () -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var isGym: Bool
     @State private var distance: String
     @State private var pace: TimeInput
     @State private var note: String
@@ -29,41 +30,54 @@ struct SessionEditor: View {
         self.onMove = onMove
         let session = planManager.sessions[day]
         isNew = session == nil
+        _isGym = State(initialValue: session?.isGym ?? false)
         _distance = State(initialValue: session?.distanceKm.map { String(format: "%g", $0) } ?? "")
         _pace = State(initialValue: TimeInput(seconds: session?.pace))
         _note = State(initialValue: session?.note ?? "")
     }
 
     private var edited: PlannedSession {
-        PlannedSession(distanceKm: PaceCalculator.distance(from: distance).map { min($0, 500) }, pace: pace.total,
-                       note: note.trimmingCharacters(in: .whitespacesAndNewlines))
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        return isGym ? .gym(note) : PlannedSession(distanceKm: PaceCalculator.distance(from: distance).map { min($0, 500) },
+                                                   pace: pace.total, note: note)
     }
 
     var body: some View {
         let totals = weekTotals(edited)
         NavigationStack {
             Form {
+                Picker("Type", selection: $isGym) {
+                    Text("Run").tag(false)
+                    Text("Gym").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+
                 Section {
-                    LabeledContent("Distance") {
-                        HStack(spacing: 4) {
-                            TextField("Optional", text: $distance)
-                                .keyboardType(.decimalPad)
-                                .multilineTextAlignment(.trailing)
-                                .foregroundStyle(.primary)
-                                .accessibilityLabel("Distance in kilometers")
-                            Text("km")
+                    if !isGym {
+                        LabeledContent("Distance") {
+                            HStack(spacing: 4) {
+                                TextField("Optional", text: $distance)
+                                    .keyboardType(.decimalPad)
+                                    .multilineTextAlignment(.trailing)
+                                    .foregroundStyle(.primary)
+                                    .accessibilityLabel("Distance in kilometers")
+                                Text("km")
+                            }
+                        }
+                        LabeledContent("Pace") {
+                            HStack(spacing: 4) {
+                                TimeFields(time: $pace, showsHours: false)
+                                Text("/km")
+                            }
                         }
                     }
-                    LabeledContent("Pace") {
-                        HStack(spacing: 4) {
-                            TimeFields(time: $pace, showsHours: false)
-                            Text("/km")
-                        }
-                    }
-                    TextField("Note", text: $note, axis: .vertical)
-                        .lineLimit(1...5)
+                    // The same text for both, so it stays when the type changes.
+                    TextField(isGym ? "Name and exercises" : "Note", text: $note, axis: .vertical)
+                        .lineLimit(isGym ? 3...12 : 1...5)
                 } footer: {
-                    Text("Everything is optional.")
+                    Text(isGym ? "The first line is the name, such as Gym A." : "Everything is optional.")
                 }
 
                 Section {

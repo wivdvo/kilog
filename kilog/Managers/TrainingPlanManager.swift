@@ -17,15 +17,20 @@ final class TrainingPlanManager {
     // App Review guideline 5.1.3 forbids health information in iCloud, and an
     // answer says how far the user ran, so these stay on this device.
     private(set) var answers: [Date: [SessionAnswer]] = [:]
+    /// Days the user marked as gym, for when Health has no strength workout. On
+    /// this device only, as the answers.
+    private(set) var markedGymDays: Set<Date> = []
 
     static let sessionsKey = "plannedSessions_v1"
     private let sessionsKey: String
     private let answersKey: String
+    private let gymDaysKey: String
 
     init(namespace: String = "") {
         let suffix = namespace.isEmpty ? "" : "_" + namespace
         sessionsKey = Self.sessionsKey + suffix
         answersKey = "sessionAnswers_v1" + suffix
+        gymDaysKey = "gymDays_v1" + suffix
         load()
     }
 
@@ -61,6 +66,13 @@ final class TrainingPlanManager {
         saveAnswers()
     }
 
+    // MARK: Gym
+
+    func markGym(_ done: Bool, on day: Date) {
+        if done { markedGymDays.insert(day) } else { markedGymDays.remove(day) }
+        UserDefaults.standard.set(markedGymDays.map { TrainingPlan.key(for: $0) }.sorted(), forKey: gymDaysKey)
+    }
+
     // MARK: Plan
 
     /// The sessions and answers next to the loaded runs and the races.
@@ -75,6 +87,7 @@ final class TrainingPlanManager {
             races: Dictionary(raceManager.races.map { (calendar.startOfDay(for: $0.date), $0) }) { first, _ in first },
             runs: Dictionary(grouping: (runs ?? []).filter { $0.type == .running }) { calendar.startOfDay(for: $0.start) },
             distances: Dictionary(healthKitManager.dailyMileage.map { ($0.date, $0.distanceInKm) }) { first, _ in first },
+            gymDays: markedGymDays.union(healthKitManager.strengthDays),
             loadedFrom: runs == nil ? nil : healthKitManager.windowStart
         )
     }
@@ -118,6 +131,8 @@ final class TrainingPlanManager {
                 if let day = TrainingPlan.day(for: key) { answers[day] = value }
             }
         }
+
+        markedGymDays = Set((UserDefaults.standard.stringArray(forKey: gymDaysKey) ?? []).compactMap(TrainingPlan.day(for:)))
     }
 }
 
@@ -127,10 +142,15 @@ private extension PlannedSession {
         stored["km"] = distanceKm
         stored["pace"] = pace
         if !note.isEmpty { stored["note"] = note }
+        if isGym { stored["type"] = "gym" }
         return stored
     }
 
     init(stored: [String: Any]) {
-        self.init(distanceKm: stored["km"] as? Double, pace: stored["pace"] as? Int, note: stored["note"] as? String ?? "")
+        let note = stored["note"] as? String ?? ""
+        // Without a type it is a run or only a note, as in older versions.
+        self = stored["type"] as? String == "gym"
+            ? .gym(note)
+            : PlannedSession(distanceKm: stored["km"] as? Double, pace: stored["pace"] as? Int, note: note)
     }
 }

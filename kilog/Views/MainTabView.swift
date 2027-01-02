@@ -34,6 +34,7 @@ struct MainTabView: View {
                     cyclingWeeklyGoalManager: cyclingWeeklyGoalManager,
                     settingsManager: settingsManager,
                     raceManager: raceManager,
+                    trainingPlanManager: trainingPlanManager,
                     selectedTab: $selectedTab
                 )
             }
